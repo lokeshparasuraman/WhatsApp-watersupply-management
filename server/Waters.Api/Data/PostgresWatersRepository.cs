@@ -1,0 +1,1710 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Npgsql;
+using NpgsqlTypes;
+using Waters.Api.Models;
+
+namespace Waters.Api.Data;
+
+public sealed partial class PostgresWatersRepository : IWatersRepository
+{
+    private readonly NpgsqlDataSource _dataSource;
+
+    private static readonly IReadOnlyDictionary<string, string> ValidSortColumns = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["booked_at"] = "o.booked_at",
+        ["order_code"] = "o.id",
+        ["preferred_date"] = "o.preferred_date",
+    };
+
+    public PostgresWatersRepository(NpgsqlDataSource dataSource)
+    {
+        _dataSource = dataSource;
+    }
+
+    // --- Orders ---
+
+    public async Task<(List<OrderRecord> Rows, long Total)> QueryOrdersAsync(OrderQueryParams query)
+    {
+        var page = Math.Max(1, query.Page);
+        var limit = Math.Min(100, Math.Max(1, query.Limit));
+        var offset = (page - 1) * limit;
+
+        var sortCol = ValidSortColumns.TryGetValue(query.SortBy ?? "booked_at", out var col) ? col : "o.booked_at";
+        var sortDir = string.Equals(query.SortDir, "asc", StringComparison.OrdinalIgnoreCase) ? "ASC" : "DESC";
+
+        var where = new List<string>();
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var countCmd = conn.CreateCommand();
+        await using var listCmd = conn.CreateCommand();
+
+        void AddParam(string name, object value)
+        {
+            countCmd.Parameters.AddWithValue(name, value);
+            listCmd.Parameters.AddWithValue(name, value);
+        }
+
+        if (query.ActiveOnly)
+        {
+            where.Add("o.status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')");
+        }
+        else if (!string.IsNullOrEmpty(query.Status) && OrderStatuses.Valid.Contains(query.Status))
+        {
+            where.Add("o.status = @status");
+            AddParam("status", query.Status);
+        }
+
+        if (query.OrderType is "home" or "commercial")
+        {
+            where.Add("o.order_type = @orderType");
+            AddParam("orderType", query.OrderType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Phone))
+        {
+            var phone = query.Phone.Trim();
+            where.Add("(o.whatsapp_number = @phone OR o.contact_phone = @phone)");
+            AddParam("phone", phone);
+        }
+
+        if (query.UnassignedOnly)
+        {
+            where.Add("o.assigned_agent_id IS NULL AND o.status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')");
+        }
+        else if (query.AgentId is > 0)
+        {
+            where.Add("o.assigned_agent_id = @agentId");
+            AddParam("agentId", query.AgentId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim();
+            if (OrderCodeRegex().IsMatch(search))
+            {
+                where.Add("o.order_code = @exactCode");
+                AddParam("exactCode", search.ToUpperInvariant());
+            }
+            else if (PincodeRegex().IsMatch(search))
+            {
+                where.Add("o.pincode = @exactPin");
+                AddParam("exactPin", search);
+            }
+            else
+            {
+                where.Add("(o.order_code ILIKE @pattern OR o.customer_name ILIKE @pattern OR o.contact_phone ILIKE @pattern OR o.area_name ILIKE @pattern OR o.pincode ILIKE @pattern)");
+                AddParam("pattern", $"%{search}%");
+            }
+        }
+
+        var whereSql = where.Count > 0 ? $"WHERE {string.Join(" AND ", where)}" : string.Empty;
+
+        countCmd.CommandText = $"SELECT COUNT(*) FROM orders o {whereSql}";
+        var total = Convert.ToInt64(await countCmd.ExecuteScalarAsync() ?? 0);
+
+        listCmd.CommandText = $"""
+            SELECT o.*, a.name AS agent_name, a.phone AS agent_phone, a.vehicle_info AS agent_vehicle
+            FROM orders o
+            LEFT JOIN delivery_agents a ON a.id = o.assigned_agent_id
+            {whereSql}
+            ORDER BY {sortCol} {sortDir}, o.id {sortDir}
+            LIMIT @limit OFFSET @offset
+            """;
+        listCmd.Parameters.AddWithValue("limit", limit);
+        listCmd.Parameters.AddWithValue("offset", offset);
+
+        var rows = new List<OrderRecord>();
+        await using var reader = await listCmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(ReadOrder(reader, includeAgentColumns: true));
+        }
+
+        return (rows, total);
+    }
+
+    public async Task<OrderRecord?> GetOrderByIdAsync(long id)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT o.*, a.name AS agent_name, a.phone AS agent_phone, a.vehicle_info AS agent_vehicle
+            FROM orders o
+            LEFT JOIN delivery_agents a ON a.id = o.assigned_agent_id
+            WHERE o.id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("id", id);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadOrder(reader, includeAgentColumns: true) : null;
+    }
+
+    public async Task<OrderRecord?> GetLastOrderByWhatsappAsync(string whatsappNumber)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT * FROM orders WHERE whatsapp_number = @wa ORDER BY id DESC LIMIT 1", conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadOrder(reader, includeAgentColumns: false) : null;
+    }
+
+    public async Task<List<OrderRecord>> GetActiveOrdersByWhatsappAsync(string whatsappNumber, int limit = 5)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT * FROM orders
+            WHERE whatsapp_number = @wa
+              AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')
+            ORDER BY id DESC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<OrderRecord?> GetActiveOrderByWhatsappAndCodeAsync(string whatsappNumber, string orderCode)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT * FROM orders
+            WHERE whatsapp_number = @wa AND order_code = @code
+              AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')
+            LIMIT 1
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        cmd.Parameters.AddWithValue("code", orderCode);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadOrder(reader, includeAgentColumns: false) : null;
+    }
+
+    public async Task<List<OrderRecord>> GetOrdersByIdsAsync(IReadOnlyCollection<long> orderIds)
+    {
+        if (orderIds.Count == 0)
+            return new List<OrderRecord>();
+
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM orders WHERE id = ANY(@ids)", conn);
+        cmd.Parameters.AddWithValue("ids", orderIds.ToArray());
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<List<OrderRecord>> GetUnassignedActiveOrdersAsync(int limit)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT * FROM orders
+            WHERE assigned_agent_id IS NULL
+              AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')
+            ORDER BY preferred_date ASC, id ASC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<List<OrderRecord>> GetOrdersForClusteringAsync(string? date, bool includeAssigned, int limit = 300)
+    {
+        var where = new List<string> { "status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')" };
+        if (!includeAssigned)
+            where.Add("assigned_agent_id IS NULL");
+        if (!string.IsNullOrWhiteSpace(date))
+            where.Add("preferred_date = @prefDate");
+
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT * FROM orders
+            WHERE {string.Join(" AND ", where)}
+            ORDER BY preferred_date ASC, id ASC
+            LIMIT @limit
+            """, conn);
+        if (!string.IsNullOrWhiteSpace(date))
+            cmd.Parameters.AddWithValue("prefDate", date);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<List<OrderRecord>> GetAgentOrdersAsync(long agentId, string? date, bool includeAllDates)
+    {
+        var where = new List<string> { "o.assigned_agent_id = @agentId", "o.status != 'cancelled'" };
+        if (!includeAllDates && !string.IsNullOrWhiteSpace(date))
+            where.Add("o.preferred_date = @prefDate");
+
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT o.*
+            FROM orders o
+            WHERE {string.Join(" AND ", where)}
+            ORDER BY
+              CASE o.status
+                WHEN 'out_for_delivery' THEN 1
+                WHEN 'in_transit' THEN 2
+                WHEN 'picked' THEN 3
+                WHEN 'order_made' THEN 4
+                WHEN 'failed' THEN 5
+                WHEN 'delivered' THEN 6
+                ELSE 7
+              END ASC,
+              COALESCE(o.route_sequence, 9999) ASC,
+              o.preferred_date ASC,
+              o.id DESC
+            LIMIT 200
+            """, conn);
+        cmd.Parameters.AddWithValue("agentId", agentId);
+        if (!includeAllDates && !string.IsNullOrWhiteSpace(date))
+            cmd.Parameters.AddWithValue("prefDate", date);
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<List<OrderRecord>> GetActiveOrdersForAgentOnDateAsync(long agentId, string date, int limit = 80)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT * FROM orders
+            WHERE assigned_agent_id = @agentId
+              AND preferred_date = @prefDate
+              AND status NOT IN ('delivered', 'cancelled', 'failed')
+            ORDER BY id ASC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("agentId", agentId);
+        cmd.Parameters.AddWithValue("prefDate", date);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<OrderRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadOrder(reader, includeAgentColumns: false));
+        return list;
+    }
+
+    public async Task<(long Id, string OrderCode)> CreateOrderAsync(OrderRecord order)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        if (string.IsNullOrWhiteSpace(order.OrderCode))
+        {
+            await using var seqCmd = new NpgsqlCommand("SELECT nextval('order_code_seq')", conn, tx);
+            var nextNum = Convert.ToInt64(await seqCmd.ExecuteScalarAsync() ?? 100001);
+            order.OrderCode = $"AQ-{nextNum}";
+        }
+        if (string.IsNullOrWhiteSpace(order.InvoiceNumber))
+        {
+            order.InvoiceNumber = PricingHelper.GenerateInvoiceNumber(order.OrderCode);
+        }
+
+        var bookedAt = DateTimeOffset.TryParse(order.BookedAt, out var b) ? b : DateTimeOffset.UtcNow;
+        var updatedAt = DateTimeOffset.TryParse(order.UpdatedAt, out var u) ? u : bookedAt;
+
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO orders (
+                order_code, order_type, whatsapp_number, contact_phone, customer_name,
+                can_size, can_count, festival_name, people_count,
+                address, area_name, pincode, landmark, lat, lng,
+                preferred_date, preferred_time, status, booked_at, updated_at,
+                unit_price, total_amount, payment_mode, payment_status, invoice_number
+            ) VALUES (
+                @code, @type, @wa, @contact, @name,
+                @size, @count, @fest, @people,
+                @addr, @area, @pin, @land, @lat, @lng,
+                @prefDate, @prefTime, @status, @booked, @updated,
+                @unitPrice, @total, @payMode, @payStatus, @inv
+            )
+            RETURNING id
+            """, conn, tx);
+
+        cmd.Parameters.AddWithValue("code", order.OrderCode);
+        cmd.Parameters.AddWithValue("type", order.OrderType);
+        cmd.Parameters.AddWithValue("wa", order.WhatsappNumber);
+        cmd.Parameters.AddWithValue("contact", order.ContactPhone);
+        cmd.Parameters.AddWithValue("name", order.CustomerName);
+        cmd.Parameters.AddWithValue("size", order.CanSize);
+        cmd.Parameters.AddWithValue("count", order.CanCount);
+        cmd.Parameters.AddWithValue("fest", (object?)order.FestivalName ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("people", (object?)order.PeopleCount ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("addr", order.Address);
+        cmd.Parameters.AddWithValue("area", order.AreaName);
+        cmd.Parameters.AddWithValue("pin", order.Pincode);
+        cmd.Parameters.AddWithValue("land", order.Landmark);
+        cmd.Parameters.AddWithValue("lat", (object?)order.Lat ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lng", (object?)order.Lng ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("prefDate", order.PreferredDate);
+        cmd.Parameters.AddWithValue("prefTime", order.PreferredTime);
+        cmd.Parameters.AddWithValue("status", order.Status);
+        cmd.Parameters.AddWithValue("booked", bookedAt);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("unitPrice", order.UnitPrice);
+        cmd.Parameters.AddWithValue("total", order.TotalAmount);
+        cmd.Parameters.AddWithValue("payMode", order.PaymentMode);
+        cmd.Parameters.AddWithValue("payStatus", order.PaymentStatus);
+        cmd.Parameters.AddWithValue("inv", (object?)order.InvoiceNumber ?? DBNull.Value);
+
+        var id = Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+        await tx.CommitAsync();
+        order.Id = id;
+        return (id, order.OrderCode);
+    }
+
+    public async Task UpdateOrderAsync(OrderRecord order)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET order_type = @type, customer_name = @name, contact_phone = @contact,
+                can_size = @size, can_count = @count, festival_name = @fest, people_count = @people,
+                address = @addr, area_name = @area, pincode = @pin, landmark = @land,
+                lat = @lat, lng = @lng, preferred_date = @prefDate, preferred_time = @prefTime,
+                payment_mode = @payMode, unit_price = @unitPrice, total_amount = @total, updated_at = @updated
+            WHERE id = @id
+            """, conn);
+
+        cmd.Parameters.AddWithValue("type", order.OrderType);
+        cmd.Parameters.AddWithValue("name", order.CustomerName);
+        cmd.Parameters.AddWithValue("contact", order.ContactPhone);
+        cmd.Parameters.AddWithValue("size", order.CanSize);
+        cmd.Parameters.AddWithValue("count", order.CanCount);
+        cmd.Parameters.AddWithValue("fest", (object?)order.FestivalName ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("people", (object?)order.PeopleCount ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("addr", order.Address);
+        cmd.Parameters.AddWithValue("area", order.AreaName);
+        cmd.Parameters.AddWithValue("pin", order.Pincode);
+        cmd.Parameters.AddWithValue("land", order.Landmark);
+        cmd.Parameters.AddWithValue("lat", (object?)order.Lat ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lng", (object?)order.Lng ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("prefDate", order.PreferredDate);
+        cmd.Parameters.AddWithValue("prefTime", order.PreferredTime);
+        cmd.Parameters.AddWithValue("payMode", order.PaymentMode);
+        cmd.Parameters.AddWithValue("unitPrice", order.UnitPrice);
+        cmd.Parameters.AddWithValue("total", order.TotalAmount);
+        cmd.Parameters.AddWithValue("updated", DateTimeOffset.UtcNow);
+        cmd.Parameters.AddWithValue("id", order.Id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task AssignOrderAsync(long orderId, long agentId, string method, DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET assigned_agent_id = @agentId, assignment_method = @method, updated_at = @updated
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("agentId", agentId);
+        cmd.Parameters.AddWithValue("method", method);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("id", orderId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task BulkUpdateAssignmentsAsync(
+        IEnumerable<(long OrderId, long AgentId, string Method, int? RouteSequence, string? EtaTime)> updates,
+        DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        foreach (var u in updates)
+        {
+            await using var cmd = new NpgsqlCommand("""
+                UPDATE orders
+                SET assigned_agent_id = @agentId,
+                    assignment_method = @method,
+                    route_sequence = COALESCE(@seq, route_sequence),
+                    eta_time = COALESCE(@eta, eta_time),
+                    updated_at = @updated
+                WHERE id = @id
+                """, conn, tx);
+            cmd.Parameters.AddWithValue("agentId", u.AgentId);
+            cmd.Parameters.AddWithValue("method", u.Method);
+            cmd.Parameters.AddWithValue("seq", (object?)u.RouteSequence ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("eta", (object?)u.EtaTime ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("updated", updatedAt);
+            cmd.Parameters.AddWithValue("id", u.OrderId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+    }
+
+    public async Task UpdateOrderStatusAsync(
+        long orderId,
+        string status,
+        DateTimeOffset updatedAt,
+        DateTimeOffset? deliveredAt,
+        int? emptyCansReturned,
+        double? cashCollected,
+        string paymentStatus,
+        string? failureReason)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET status = @status,
+                updated_at = @updated,
+                delivered_at = COALESCE(@delivered, delivered_at),
+                empty_cans_returned = COALESCE(@emptyCans, empty_cans_returned),
+                cash_collected = COALESCE(@cash, cash_collected),
+                payment_status = @payStatus,
+                failure_reason = COALESCE(@reason, failure_reason)
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("status", status);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("delivered", (object?)deliveredAt ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("emptyCans", (object?)emptyCansReturned ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("cash", (object?)cashCollected ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("payStatus", paymentStatus);
+        cmd.Parameters.AddWithValue("reason", (object?)failureReason ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("id", orderId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task CancelOrderAsync(long orderId, string reason, DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET status = 'cancelled', failure_reason = @reason, updated_at = @updated
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("reason", reason);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("id", orderId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<bool> DeleteOrderAsync(long orderId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("DELETE FROM orders WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", orderId);
+        return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    public async Task<int> DeleteOrdersAsync(string scope)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        var sql = scope == "cancelled" ? "DELETE FROM orders WHERE status = 'cancelled'" : "DELETE FROM orders";
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        return await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<OrderStatsResponse> GetOrderStatsAsync()
+    {
+        var sw = Stopwatch.StartNew();
+        await using var conn = await _dataSource.OpenConnectionAsync();
+
+        var stats = new OrderStatsResponse();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT
+              COUNT(*) AS total,
+              COALESCE(SUM(CASE WHEN status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END), 0) AS active_now,
+              COALESCE(SUM(CASE WHEN assigned_agent_id IS NULL AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END), 0) AS unassigned,
+              COALESCE(SUM(CASE WHEN status = 'order_made' THEN 1 ELSE 0 END), 0) AS order_made,
+              COALESCE(SUM(CASE WHEN status = 'picked' THEN 1 ELSE 0 END), 0) AS picked,
+              COALESCE(SUM(CASE WHEN status = 'in_transit' THEN 1 ELSE 0 END), 0) AS in_transit,
+              COALESCE(SUM(CASE WHEN status = 'out_for_delivery' THEN 1 ELSE 0 END), 0) AS out_for_delivery,
+              COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered,
+              COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_orders,
+              COALESCE(SUM(CASE WHEN order_type = 'home' THEN 1 ELSE 0 END), 0) AS home_orders,
+              COALESCE(SUM(CASE WHEN order_type = 'commercial' THEN 1 ELSE 0 END), 0) AS commercial_orders
+            FROM orders
+            """, conn))
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                stats.Total = reader.GetInt64(0);
+                stats.ActiveNow = reader.GetInt64(1);
+                stats.Unassigned = reader.GetInt64(2);
+                stats.OrderMade = reader.GetInt64(3);
+                stats.Picked = reader.GetInt64(4);
+                stats.InTransit = reader.GetInt64(5);
+                stats.OutForDelivery = reader.GetInt64(6);
+                stats.Delivered = reader.GetInt64(7);
+                stats.CancelledOrders = reader.GetInt64(8);
+                stats.HomeOrders = reader.GetInt64(9);
+                stats.CommercialOrders = reader.GetInt64(10);
+            }
+        }
+
+        await using (var alertCmd = new NpgsqlCommand("SELECT COUNT(*) FROM customer_alerts WHERE status = 'open'", conn))
+        {
+            stats.OpenAlerts = Convert.ToInt64(await alertCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        stats.QueryTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2);
+        return stats;
+    }
+
+    public async Task<RevenueResponse> GetRevenueAsync(string period)
+    {
+        var sw = Stopwatch.StartNew();
+        var normalizedPeriod = period is "month" or "year" ? period : "day";
+        var nowUtc = DateTimeOffset.UtcNow;
+        var todayPrefix = nowUtc.ToString("yyyy-MM-dd");
+        var monthPrefix = nowUtc.ToString("yyyy-MM");
+        var yearPrefix = nowUtc.ToString("yyyy");
+
+        await using var conn = await _dataSource.OpenConnectionAsync();
+
+        var summary = new RevenueSummary();
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') = @today THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') = @today THEN 1 ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY-MM') = @month THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY-MM') = @month THEN 1 ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY') = @year THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY') = @year THEN 1 ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN payment_status != 'paid' THEN total_amount ELSE 0 END), 0)
+            FROM orders
+            WHERE status != 'cancelled'
+            """, conn))
+        {
+            cmd.Parameters.AddWithValue("today", todayPrefix);
+            cmd.Parameters.AddWithValue("month", monthPrefix);
+            cmd.Parameters.AddWithValue("year", yearPrefix);
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                summary.TodayRevenue = reader.GetDouble(0);
+                summary.TodayOrders = reader.GetInt64(1);
+                summary.MonthRevenue = reader.GetDouble(2);
+                summary.MonthOrders = reader.GetInt64(3);
+                summary.YearRevenue = reader.GetDouble(4);
+                summary.YearOrders = reader.GetInt64(5);
+                summary.PaidRevenue = reader.GetDouble(6);
+                summary.PendingRevenue = reader.GetDouble(7);
+            }
+        }
+
+        var fmt = normalizedPeriod == "day" ? "YYYY-MM-DD" : normalizedPeriod == "month" ? "YYYY-MM" : "YYYY";
+        var maxRows = normalizedPeriod == "day" ? 14 : normalizedPeriod == "month" ? 12 : 6;
+        var series = new List<RevenueBucket>();
+
+        await using (var seriesCmd = new NpgsqlCommand($"""
+            SELECT
+              to_char(booked_at AT TIME ZONE 'UTC', '{fmt}') AS bucket,
+              COUNT(*) AS orders,
+              COALESCE(SUM(can_count), 0) AS cans,
+              COALESCE(SUM(total_amount), 0) AS revenue,
+              COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0) AS paid_revenue
+            FROM orders
+            WHERE status != 'cancelled'
+            GROUP BY bucket
+            ORDER BY bucket DESC
+            LIMIT @maxRows
+            """, conn))
+        {
+            seriesCmd.Parameters.AddWithValue("maxRows", maxRows);
+            await using var reader = await seriesCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                series.Add(new RevenueBucket
+                {
+                    Bucket = reader.GetString(0),
+                    Orders = reader.GetInt64(1),
+                    Cans = reader.GetInt64(2),
+                    Revenue = reader.GetDouble(3),
+                    PaidRevenue = reader.GetDouble(4),
+                });
+            }
+        }
+
+        return new RevenueResponse
+        {
+            Period = normalizedPeriod,
+            Summary = summary,
+            Series = series,
+            QueryTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+        };
+    }
+
+    public async Task<BulkSeedResult> BulkSeedOrdersAsync(int count)
+    {
+        var sw = Stopwatch.StartNew();
+        await using var conn = await _dataSource.OpenConnectionAsync();
+
+        long nextNum;
+        await using (var maxCmd = new NpgsqlCommand("SELECT COALESCE(MAX(id), 0) FROM orders", conn))
+        {
+            nextNum = 100001 + Convert.ToInt64(await maxCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        string[] canSizes = { "20L Can", "10L Can", "5L Jar", "1L Case (12)" };
+        string[] statuses = { "order_made", "picked", "in_transit", "out_for_delivery", "delivered" };
+        string[] slots = { "07:00 AM - 09:00 AM", "09:00 AM - 11:00 AM", "11:00 AM - 01:00 PM", "02:00 PM - 04:00 PM", "04:00 PM - 06:00 PM" };
+        string[] names = { "Aarav", "Diya", "Rohan", "Kavya", "Siddharth", "Neha", "Aditya", "Pooja", "Nikhil", "Shreya" };
+        string[] commercials = { "Tech Park Office", "City Hospital", "Grand Hotel", "Textile Showroom", "College Hostel" };
+        string[] methods = { "pincode", "area", "distance", "manual" };
+        string[] payModes = { "upi", "cod", "wallet", "credit" };
+        var locations = GeoHelper.ServiceLocations;
+
+        var now = DateTimeOffset.UtcNow;
+
+        await using (var writer = await conn.BeginBinaryImportAsync("""
+            COPY orders (
+                order_code, order_type, whatsapp_number, contact_phone, customer_name,
+                can_size, can_count, festival_name, people_count,
+                address, area_name, pincode, landmark, lat, lng,
+                preferred_date, preferred_time, status, assigned_agent_id, assignment_method,
+                booked_at, updated_at, delivered_at,
+                unit_price, total_amount, payment_mode, payment_status, invoice_number
+            ) FROM STDIN (FORMAT BINARY)
+            """))
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var loc = locations[i % locations.Count];
+                var isCommercial = i % 5 == 0;
+                var status = statuses[i % statuses.Length];
+                long? agentId = status == "order_made" && i % 3 == 0 ? null : (i % 5) + 1;
+                var bookedAt = now.AddSeconds(-45L * i);
+                var prefDate = bookedAt.AddDays(i % 3).ToString("yyyy-MM-dd");
+                var phoneSuffix = (10000000 + (i % 89999999)).ToString();
+                var phone = $"+9198{phoneSuffix[..8]}";
+                var size = canSizes[i % canSizes.Length];
+                var cnt = isCommercial ? 15 + (i % 45) : 1 + (i % 6);
+                var unitPrice = PricingHelper.GetCanUnitPrice(size);
+                var code = $"AQ-{nextNum++}";
+                var payMode = payModes[i % payModes.Length];
+                var payStatus = payMode is "upi" or "wallet" || status == "delivered" ? "paid" : "pending";
+
+                await writer.StartRowAsync();
+                await writer.WriteAsync(code, NpgsqlDbType.Text);
+                await writer.WriteAsync(isCommercial ? "commercial" : "home", NpgsqlDbType.Text);
+                await writer.WriteAsync(phone, NpgsqlDbType.Text);
+                await writer.WriteAsync(phone, NpgsqlDbType.Text);
+                await writer.WriteAsync($"{names[i % names.Length]} Customer {(i % 900) + 100}", NpgsqlDbType.Text);
+                await writer.WriteAsync(size, NpgsqlDbType.Text);
+                await writer.WriteAsync(cnt, NpgsqlDbType.Integer);
+                if (isCommercial)
+                    await writer.WriteAsync(commercials[i % commercials.Length], NpgsqlDbType.Text);
+                else
+                    await writer.WriteNullAsync();
+                if (isCommercial)
+                    await writer.WriteAsync(50 + (i % 250), NpgsqlDbType.Integer);
+                else
+                    await writer.WriteNullAsync();
+                await writer.WriteAsync($"#{(i % 400) + 1}, Main Road, {loc.Area}", NpgsqlDbType.Text);
+                await writer.WriteAsync(loc.Area, NpgsqlDbType.Text);
+                await writer.WriteAsync(loc.Pincode, NpgsqlDbType.Text);
+                await writer.WriteAsync($"Near {loc.Area} Park", NpgsqlDbType.Text);
+                await writer.WriteAsync(loc.Lat, NpgsqlDbType.Double);
+                await writer.WriteAsync(loc.Lng, NpgsqlDbType.Double);
+                await writer.WriteAsync(prefDate, NpgsqlDbType.Text);
+                await writer.WriteAsync(slots[i % slots.Length], NpgsqlDbType.Text);
+                await writer.WriteAsync(status, NpgsqlDbType.Text);
+                if (agentId.HasValue)
+                    await writer.WriteAsync(agentId.Value, NpgsqlDbType.Bigint);
+                else
+                    await writer.WriteNullAsync();
+                if (agentId.HasValue)
+                    await writer.WriteAsync(methods[i % methods.Length], NpgsqlDbType.Text);
+                else
+                    await writer.WriteNullAsync();
+                await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
+                await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
+                if (status == "delivered")
+                    await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
+                else
+                    await writer.WriteNullAsync();
+                await writer.WriteAsync(unitPrice, NpgsqlDbType.Double);
+                await writer.WriteAsync(unitPrice * cnt, NpgsqlDbType.Double);
+                await writer.WriteAsync(payMode, NpgsqlDbType.Text);
+                await writer.WriteAsync(payStatus, NpgsqlDbType.Text);
+                await writer.WriteAsync(PricingHelper.GenerateInvoiceNumber(code), NpgsqlDbType.Text);
+            }
+
+            await writer.CompleteAsync();
+        }
+
+        await using (var seqCmd = new NpgsqlCommand("SELECT setval('order_code_seq', @val, false)", conn))
+        {
+            seqCmd.Parameters.AddWithValue("val", nextNum);
+            await seqCmd.ExecuteNonQueryAsync();
+        }
+
+        long totalOrders;
+        await using (var countCmd = new NpgsqlCommand("SELECT COUNT(*) FROM orders", conn))
+        {
+            totalOrders = Convert.ToInt64(await countCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        return new BulkSeedResult
+        {
+            Inserted = count,
+            DurationMs = sw.ElapsedMilliseconds,
+            TotalOrders = totalOrders,
+        };
+    }
+
+    // --- Agents & Auth ---
+
+    public async Task<List<DeliveryAgentRecord>> GetAgentsWithStatsAsync(string date)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT
+              a.id, a.name, a.phone, a.areas, a.pincodes, a.hub_lat, a.hub_lng, a.active, a.vehicle_info,
+              (SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.preferred_date = @date AND o.status NOT IN ('delivered', 'failed', 'cancelled')) AS pending_today,
+              (SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.preferred_date = @date AND o.status = 'delivered') AS delivered_today,
+              (SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.status NOT IN ('delivered', 'failed', 'cancelled')) AS total_active
+            FROM delivery_agents a
+            ORDER BY a.id ASC
+            """, conn);
+        cmd.Parameters.AddWithValue("date", date);
+
+        var list = new List<DeliveryAgentRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadAgent(reader, includeStats: true));
+        return list;
+    }
+
+    public async Task<List<DeliveryAgentRecord>> GetActiveAgentsWithLoadAsync(string targetDate)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT
+              a.id, a.name, a.phone, a.areas, a.pincodes, a.hub_lat, a.hub_lng, a.active, a.vehicle_info,
+              (SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.preferred_date = @date AND o.status != 'delivered') AS total_active
+            FROM delivery_agents a
+            WHERE a.active = 1
+            ORDER BY a.id ASC
+            """, conn);
+        cmd.Parameters.AddWithValue("date", targetDate);
+
+        var list = new List<DeliveryAgentRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var agent = ReadAgent(reader, includeStats: false);
+            agent.TotalActive = Convert.ToInt32(reader.GetInt64(reader.GetOrdinal("total_active")));
+            list.Add(agent);
+        }
+        return list;
+    }
+
+    public async Task<DeliveryAgentRecord?> GetAgentByIdAsync(long agentId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT id, name, phone, areas, pincodes, hub_lat, hub_lng, active, vehicle_info FROM delivery_agents WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", agentId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
+    }
+
+    public async Task<DeliveryAgentRecord?> FindActiveAgentByPhoneAsync(string normalizedPhone, string rawDigitsWithoutCountry)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT id, name, phone, areas, pincodes, hub_lat, hub_lng, active, vehicle_info
+            FROM delivery_agents
+            WHERE (phone = @norm OR REPLACE(phone, '+91', '') = @raw) AND active = 1
+            LIMIT 1
+            """, conn);
+        cmd.Parameters.AddWithValue("norm", normalizedPhone);
+        cmd.Parameters.AddWithValue("raw", rawDigitsWithoutCountry);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
+    }
+
+    public async Task UpsertAgentOtpAsync(string phone, string otpCode, DateTimeOffset expiresAt, DateTimeOffset createdAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO agent_otps (phone, otp_code, expires_at, created_at)
+            VALUES (@phone, @otp, @exp, @created)
+            ON CONFLICT (phone) DO UPDATE SET
+              otp_code = EXCLUDED.otp_code,
+              expires_at = EXCLUDED.expires_at,
+              created_at = EXCLUDED.created_at
+            """, conn);
+        cmd.Parameters.AddWithValue("phone", phone);
+        cmd.Parameters.AddWithValue("otp", otpCode);
+        cmd.Parameters.AddWithValue("exp", expiresAt);
+        cmd.Parameters.AddWithValue("created", createdAt);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<AgentOtpRecord?> GetAgentOtpAsync(string phone)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT phone, otp_code, expires_at, created_at FROM agent_otps WHERE phone = @phone", conn);
+        cmd.Parameters.AddWithValue("phone", phone);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+        return new AgentOtpRecord
+        {
+            Phone = reader.GetString(0),
+            OtpCode = reader.GetString(1),
+            ExpiresAt = reader.GetFieldValue<DateTimeOffset>(2),
+            CreatedAt = reader.GetFieldValue<DateTimeOffset>(3),
+        };
+    }
+
+    public async Task DeleteAgentOtpAsync(string phone)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("DELETE FROM agent_otps WHERE phone = @phone", conn);
+        cmd.Parameters.AddWithValue("phone", phone);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task CreateAgentSessionAsync(string token, long agentId, DateTimeOffset createdAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO agent_sessions (token, agent_id, created_at) VALUES (@token, @agentId, @created)", conn);
+        cmd.Parameters.AddWithValue("token", token);
+        cmd.Parameters.AddWithValue("agentId", agentId);
+        cmd.Parameters.AddWithValue("created", createdAt);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<DeliveryAgentRecord?> GetAgentBySessionTokenAsync(string token)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT a.id, a.name, a.phone, a.areas, a.pincodes, a.hub_lat, a.hub_lng, a.active, a.vehicle_info
+            FROM agent_sessions s
+            JOIN delivery_agents a ON a.id = s.agent_id
+            WHERE s.token = @token
+            """, conn);
+        cmd.Parameters.AddWithValue("token", token);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
+    }
+
+    public async Task DeleteAgentSessionAsync(string token)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("DELETE FROM agent_sessions WHERE token = @token", conn);
+        cmd.Parameters.AddWithValue("token", token);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- Alerts ---
+
+    public async Task<List<CustomerAlertRecord>> GetAlertsAsync(string? status)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        var hasFilter = status is "open" or "resolved";
+        var where = hasFilter ? "WHERE status = @status" : string.Empty;
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT * FROM customer_alerts {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, id DESC LIMIT 100", conn);
+        if (hasFilter)
+            cmd.Parameters.AddWithValue("status", status!);
+
+        var list = new List<CustomerAlertRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new CustomerAlertRecord
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                WhatsappNumber = reader.GetString(reader.GetOrdinal("whatsapp_number")),
+                CustomerName = reader.GetString(reader.GetOrdinal("customer_name")),
+                OrderCode = GetNullableString(reader, "order_code"),
+                Message = reader.GetString(reader.GetOrdinal("message")),
+                Reply = GetNullableString(reader, "reply"),
+                Status = reader.GetString(reader.GetOrdinal("status")),
+                CreatedAt = ReadIsoTimestamp(reader, "created_at"),
+                ResolvedAt = ReadNullableIsoTimestamp(reader, "resolved_at"),
+            });
+        }
+        return list;
+    }
+
+    public async Task<CustomerAlertRecord?> GetAlertByIdAsync(long id)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM customer_alerts WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+        return new CustomerAlertRecord
+        {
+            Id = reader.GetInt64(reader.GetOrdinal("id")),
+            WhatsappNumber = reader.GetString(reader.GetOrdinal("whatsapp_number")),
+            CustomerName = reader.GetString(reader.GetOrdinal("customer_name")),
+            OrderCode = GetNullableString(reader, "order_code"),
+            Message = reader.GetString(reader.GetOrdinal("message")),
+            Reply = GetNullableString(reader, "reply"),
+            Status = reader.GetString(reader.GetOrdinal("status")),
+            CreatedAt = ReadIsoTimestamp(reader, "created_at"),
+            ResolvedAt = ReadNullableIsoTimestamp(reader, "resolved_at"),
+        };
+    }
+
+    public async Task<long> CreateAlertAsync(CustomerAlertRecord alert)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO customer_alerts (whatsapp_number, customer_name, order_code, message, status, created_at)
+            VALUES (@wa, @name, @code, @msg, 'open', @created)
+            RETURNING id
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", alert.WhatsappNumber);
+        cmd.Parameters.AddWithValue("name", alert.CustomerName);
+        cmd.Parameters.AddWithValue("code", (object?)alert.OrderCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("msg", alert.Message);
+        cmd.Parameters.AddWithValue("created", DateTimeOffset.UtcNow);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+    }
+
+    public async Task ResolveAlertAsync(long id, string reply, DateTimeOffset resolvedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE customer_alerts SET reply = @reply, status = 'resolved', resolved_at = @resolvedAt WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("reply", reply);
+        cmd.Parameters.AddWithValue("resolvedAt", resolvedAt);
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- WhatsApp & Chatbot ---
+
+    public async Task<long> InsertWhatsAppMessageAsync(WhatsAppMessageRecord msg)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO whatsapp_messages (whatsapp_number, direction, body, message_type, order_code, meta_message_id, created_at)
+            VALUES (@wa, @dir, @body, @type, @code, @metaId, @created)
+            RETURNING id
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", msg.WhatsappNumber);
+        cmd.Parameters.AddWithValue("dir", msg.Direction);
+        cmd.Parameters.AddWithValue("body", msg.Body);
+        cmd.Parameters.AddWithValue("type", msg.MessageType);
+        cmd.Parameters.AddWithValue("code", (object?)msg.OrderCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("metaId", (object?)msg.MetaMessageId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("created", DateTimeOffset.UtcNow);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+    }
+
+    public async Task<List<WhatsAppMessageRecord>> GetWhatsAppMessagesAsync(string phone, int limit)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT * FROM whatsapp_messages
+            WHERE whatsapp_number = @wa
+            ORDER BY id DESC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", phone);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<WhatsAppMessageRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new WhatsAppMessageRecord
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                WhatsappNumber = reader.GetString(reader.GetOrdinal("whatsapp_number")),
+                Direction = reader.GetString(reader.GetOrdinal("direction")),
+                Body = reader.GetString(reader.GetOrdinal("body")),
+                MessageType = reader.GetString(reader.GetOrdinal("message_type")),
+                OrderCode = GetNullableString(reader, "order_code"),
+                MetaMessageId = GetNullableString(reader, "meta_message_id"),
+                CreatedAt = ReadIsoTimestamp(reader, "created_at"),
+            });
+        }
+        list.Reverse();
+        return list;
+    }
+
+    public async Task<List<RecentPhoneItem>> GetRecentWhatsAppPhonesAsync(int limit = 15)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT whatsapp_number, MAX(created_at) AS last_at
+            FROM whatsapp_messages
+            GROUP BY whatsapp_number
+            ORDER BY last_at DESC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<RecentPhoneItem>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new RecentPhoneItem
+            {
+                WhatsappNumber = reader.GetString(0),
+                LastAt = reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime().ToString("O"),
+            });
+        }
+        return list;
+    }
+
+    public async Task<ChatSessionRecord?> GetChatSessionAsync(string whatsappNumber)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT whatsapp_number, state, draft_json, updated_at FROM chat_sessions WHERE whatsapp_number = @wa", conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync()) return null;
+        return new ChatSessionRecord
+        {
+            WhatsappNumber = reader.GetString(0),
+            State = reader.GetString(1),
+            DraftJson = reader.GetString(2),
+            UpdatedAt = reader.GetFieldValue<DateTimeOffset>(3).ToUniversalTime().ToString("O"),
+        };
+    }
+
+    public async Task UpsertChatSessionAsync(string whatsappNumber, string state, string draftJson, DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO chat_sessions (whatsapp_number, state, draft_json, updated_at)
+            VALUES (@wa, @state, @draft, @updated)
+            ON CONFLICT (whatsapp_number) DO UPDATE SET
+              state = EXCLUDED.state,
+              draft_json = EXCLUDED.draft_json,
+              updated_at = EXCLUDED.updated_at
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        cmd.Parameters.AddWithValue("state", state);
+        cmd.Parameters.AddWithValue("draft", draftJson);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- Customers & Ledger ---
+
+    public async Task UpsertCustomerAsync(CustomerUpsertInput input)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO customers (whatsapp_number, name, address, area_name, pincode, landmark, lat, lng, preferred_lang, last_order_at, created_at)
+            VALUES (@wa, @name, @addr, @area, @pin, @land, @lat, @lng, @lang, @lastAt, @created)
+            ON CONFLICT (whatsapp_number) DO UPDATE SET
+              name = COALESCE(NULLIF(EXCLUDED.name, ''), customers.name),
+              address = COALESCE(NULLIF(EXCLUDED.address, ''), customers.address),
+              area_name = COALESCE(NULLIF(EXCLUDED.area_name, ''), customers.area_name),
+              pincode = COALESCE(NULLIF(EXCLUDED.pincode, ''), customers.pincode),
+              landmark = COALESCE(NULLIF(EXCLUDED.landmark, ''), customers.landmark),
+              lat = COALESCE(EXCLUDED.lat, customers.lat),
+              lng = COALESCE(EXCLUDED.lng, customers.lng),
+              last_order_at = EXCLUDED.last_order_at
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", input.WhatsappNumber);
+        cmd.Parameters.AddWithValue("name", input.Name);
+        cmd.Parameters.AddWithValue("addr", input.Address ?? string.Empty);
+        cmd.Parameters.AddWithValue("area", input.AreaName ?? string.Empty);
+        cmd.Parameters.AddWithValue("pin", input.Pincode ?? string.Empty);
+        cmd.Parameters.AddWithValue("land", input.Landmark ?? string.Empty);
+        cmd.Parameters.AddWithValue("lat", (object?)input.Lat ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lng", (object?)input.Lng ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lang", string.IsNullOrEmpty(input.PreferredLang) ? "en" : input.PreferredLang);
+        cmd.Parameters.AddWithValue("lastAt", now);
+        cmd.Parameters.AddWithValue("created", now);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<(List<CustomerRecord> Rows, CustomerSummary Summary)> GetCustomersAsync(string? search)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        var hasSearch = !string.IsNullOrWhiteSpace(search);
+        var where = hasSearch ? "WHERE name ILIKE @q OR whatsapp_number ILIKE @q OR area_name ILIKE @q" : string.Empty;
+
+        var rows = new List<CustomerRecord>();
+        await using (var cmd = new NpgsqlCommand($"SELECT * FROM customers {where} ORDER BY cans_held DESC, id DESC LIMIT 150", conn))
+        {
+            if (hasSearch)
+                cmd.Parameters.AddWithValue("q", $"%{search!.Trim()}%");
+
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                rows.Add(ReadCustomer(reader));
+        }
+
+        var summary = new CustomerSummary();
+        await using (var sumCmd = new NpgsqlCommand("""
+            SELECT
+              COUNT(*) AS total_customers,
+              COALESCE(SUM(cans_held), 0) AS total_cans_out,
+              COALESCE(SUM(deposit_amount), 0) AS total_deposits,
+              COALESCE(SUM(wallet_balance), 0) AS total_wallet_float,
+              COALESCE(SUM(credit_due), 0) AS total_credit_due,
+              COALESCE(SUM(CASE WHEN cans_held >= 5 THEN 1 ELSE 0 END), 0) AS high_can_alerts
+            FROM customers
+            """, conn))
+        await using (var reader = await sumCmd.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                summary.TotalCustomers = reader.GetInt64(0);
+                summary.TotalCansOut = reader.GetInt64(1);
+                summary.TotalDeposits = reader.GetDouble(2);
+                summary.TotalWalletFloat = reader.GetDouble(3);
+                summary.TotalCreditDue = reader.GetDouble(4);
+                summary.HighCanAlerts = reader.GetInt64(5);
+            }
+        }
+
+        return (rows, summary);
+    }
+
+    public async Task<CustomerRecord?> GetCustomerByIdAsync(long id)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM customers WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadCustomer(reader) : null;
+    }
+
+    public async Task<CustomerRecord?> GetCustomerByWhatsappAsync(string whatsappNumber)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM customers WHERE whatsapp_number = @wa", conn);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadCustomer(reader) : null;
+    }
+
+    public async Task<List<CustomerRecord>> GetCustomersOrderedByLastOrderAsync(int limit = 50)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM customers ORDER BY last_order_at ASC NULLS FIRST LIMIT @limit", conn);
+        cmd.Parameters.AddWithValue("limit", limit);
+        var list = new List<CustomerRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadCustomer(reader));
+        return list;
+    }
+
+    public async Task AddCustomerWalletBalanceAsync(long customerId, double amount)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE customers SET wallet_balance = wallet_balance + @amount WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("amount", amount);
+        cmd.Parameters.AddWithValue("id", customerId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task UpdateCustomerCansAsync(long customerId, int newCansHeld, int newCansReturnedTotal, double newDepositAmount)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE customers
+            SET cans_held = @held, cans_returned_total = @returned, deposit_amount = @deposit
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("held", newCansHeld);
+        cmd.Parameters.AddWithValue("returned", newCansReturnedTotal);
+        cmd.Parameters.AddWithValue("deposit", newDepositAmount);
+        cmd.Parameters.AddWithValue("id", customerId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task ApplyOrderDeliveredToCustomerAsync(string whatsappNumber, int cansDelivered, int cansReturned, DateTimeOffset deliveredAt)
+    {
+        var netDelta = cansDelivered - cansReturned;
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE customers
+            SET cans_delivered_total = cans_delivered_total + @deliv,
+                cans_returned_total = cans_returned_total + @ret,
+                cans_held = GREATEST(0, cans_held + @delta),
+                last_order_at = @lastAt
+            WHERE whatsapp_number = @wa
+            """, conn);
+        cmd.Parameters.AddWithValue("deliv", cansDelivered);
+        cmd.Parameters.AddWithValue("ret", cansReturned);
+        cmd.Parameters.AddWithValue("delta", netDelta);
+        cmd.Parameters.AddWithValue("lastAt", deliveredAt);
+        cmd.Parameters.AddWithValue("wa", whatsappNumber);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- Subscriptions ---
+
+    public async Task<List<SubscriptionRecord>> GetSubscriptionsAsync(bool activeOnly = false)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        var where = activeOnly ? "WHERE active = 1" : string.Empty;
+        await using var cmd = new NpgsqlCommand($"SELECT * FROM subscriptions {where} ORDER BY active DESC, id DESC LIMIT 100", conn);
+        var list = new List<SubscriptionRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            list.Add(new SubscriptionRecord
+            {
+                Id = reader.GetInt64(reader.GetOrdinal("id")),
+                WhatsappNumber = reader.GetString(reader.GetOrdinal("whatsapp_number")),
+                CustomerName = reader.GetString(reader.GetOrdinal("customer_name")),
+                CanSize = reader.GetString(reader.GetOrdinal("can_size")),
+                CanCount = reader.GetInt32(reader.GetOrdinal("can_count")),
+                Frequency = reader.GetString(reader.GetOrdinal("frequency")),
+                PreferredTime = reader.GetString(reader.GetOrdinal("preferred_time")),
+                Address = reader.GetString(reader.GetOrdinal("address")),
+                AreaName = reader.GetString(reader.GetOrdinal("area_name")),
+                Pincode = reader.GetString(reader.GetOrdinal("pincode")),
+                Landmark = reader.GetString(reader.GetOrdinal("landmark")),
+                PaymentMode = reader.GetString(reader.GetOrdinal("payment_mode")),
+                Active = reader.GetInt32(reader.GetOrdinal("active")),
+                NextDeliveryDate = reader.GetString(reader.GetOrdinal("next_delivery_date")),
+                CreatedAt = ReadIsoTimestamp(reader, "created_at"),
+            });
+        }
+        return list;
+    }
+
+    public async Task<long> CreateSubscriptionAsync(SubscriptionRecord sub)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO subscriptions (
+                whatsapp_number, customer_name, can_size, can_count, frequency, preferred_time,
+                address, area_name, pincode, landmark, payment_mode, active, next_delivery_date, created_at
+            ) VALUES (
+                @wa, @name, @size, @count, @freq, @time,
+                @addr, @area, @pin, @land, @pay, 1, @nextDate, @created
+            )
+            RETURNING id
+            """, conn);
+        cmd.Parameters.AddWithValue("wa", sub.WhatsappNumber);
+        cmd.Parameters.AddWithValue("name", sub.CustomerName);
+        cmd.Parameters.AddWithValue("size", sub.CanSize);
+        cmd.Parameters.AddWithValue("count", sub.CanCount);
+        cmd.Parameters.AddWithValue("freq", sub.Frequency);
+        cmd.Parameters.AddWithValue("time", sub.PreferredTime);
+        cmd.Parameters.AddWithValue("addr", sub.Address);
+        cmd.Parameters.AddWithValue("area", sub.AreaName);
+        cmd.Parameters.AddWithValue("pin", sub.Pincode);
+        cmd.Parameters.AddWithValue("land", sub.Landmark);
+        cmd.Parameters.AddWithValue("pay", sub.PaymentMode);
+        cmd.Parameters.AddWithValue("nextDate", sub.NextDeliveryDate);
+        cmd.Parameters.AddWithValue("created", DateTimeOffset.UtcNow);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+    }
+
+    public async Task<int?> ToggleSubscriptionAsync(long id)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE subscriptions SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END
+            WHERE id = @id
+            RETURNING active
+            """, conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var res = await cmd.ExecuteScalarAsync();
+        return res is null ? null : Convert.ToInt32(res);
+    }
+
+    public async Task AdvanceSubscriptionDateAsync(long id, string nextDeliveryDate)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE subscriptions SET next_delivery_date = @nextDate WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("nextDate", nextDeliveryDate);
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- Leads ---
+
+    public async Task<List<LeadRecord>> GetLeadsAsync()
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM leads ORDER BY id DESC LIMIT 100", conn);
+        var list = new List<LeadRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadLead(reader));
+        return list;
+    }
+
+    public async Task<LeadRecord?> GetLeadByIdAsync(long id)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("SELECT * FROM leads WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? ReadLead(reader) : null;
+    }
+
+    public async Task<long> CreateLeadAsync(LeadRecord lead)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO leads (name, phone, area_name, pincode, address, lat, lng, source, status, notes, created_at)
+            VALUES (@name, @phone, @area, @pin, @addr, @lat, @lng, 'field_agent', 'new', @notes, @created)
+            RETURNING id
+            """, conn);
+        cmd.Parameters.AddWithValue("name", lead.Name);
+        cmd.Parameters.AddWithValue("phone", lead.Phone);
+        cmd.Parameters.AddWithValue("area", lead.AreaName);
+        cmd.Parameters.AddWithValue("pin", lead.Pincode);
+        cmd.Parameters.AddWithValue("addr", lead.Address);
+        cmd.Parameters.AddWithValue("lat", (object?)lead.Lat ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lng", (object?)lead.Lng ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("notes", lead.Notes);
+        cmd.Parameters.AddWithValue("created", DateTimeOffset.UtcNow);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+    }
+
+    public async Task UpdateLeadStatusAsync(long id, string status)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("UPDATE leads SET status = @status WHERE id = @id", conn);
+        cmd.Parameters.AddWithValue("status", status);
+        cmd.Parameters.AddWithValue("id", id);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    // --- Finance & Intelligence ---
+
+    public async Task<long> InsertPaymentTransactionAsync(PaymentTransactionRecord tx)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO payment_transactions (order_code, whatsapp_number, customer_name, amount, payment_mode, tx_type, status, collected_by_agent_id, created_at)
+            VALUES (@code, @wa, @name, @amt, @mode, @type, @status, @agentId, @created)
+            RETURNING id
+            """, conn);
+        cmd.Parameters.AddWithValue("code", (object?)tx.OrderCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("wa", tx.WhatsappNumber);
+        cmd.Parameters.AddWithValue("name", tx.CustomerName);
+        cmd.Parameters.AddWithValue("amt", tx.Amount);
+        cmd.Parameters.AddWithValue("mode", tx.PaymentMode);
+        cmd.Parameters.AddWithValue("type", tx.TxType);
+        cmd.Parameters.AddWithValue("status", tx.Status);
+        cmd.Parameters.AddWithValue("agentId", (object?)tx.CollectedByAgentId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("created", DateTimeOffset.UtcNow);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+    }
+
+    public async Task<(ReconciliationSummary Summary, List<PaymentTransactionRecord> Transactions)> GetReconciliationAsync()
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        var summary = new ReconciliationSummary();
+
+        await using (var cmd = new NpgsqlCommand("""
+            SELECT
+              COALESCE(SUM(CASE WHEN payment_mode = 'upi' AND status = 'paid' THEN amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN payment_mode = 'cod' AND status = 'paid' THEN amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN payment_mode = 'wallet' AND status = 'paid' THEN amount ELSE 0 END), 0),
+              COALESCE(SUM(CASE WHEN tx_type = 'wallet_topup' THEN amount ELSE 0 END), 0)
+            FROM payment_transactions
+            """, conn))
+        await using (var reader = await cmd.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                summary.UpiCollected = reader.GetDouble(0);
+                summary.CashCollected = reader.GetDouble(1);
+                summary.WalletCollected = reader.GetDouble(2);
+                summary.WalletTopups = reader.GetDouble(3);
+            }
+        }
+
+        await using (var ordCmd = new NpgsqlCommand("""
+            SELECT
+              COALESCE(SUM(CASE WHEN payment_status = 'pending' AND status != 'failed' THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(total_amount), 0)
+            FROM orders
+            """, conn))
+        await using (var reader = await ordCmd.ExecuteReaderAsync())
+        {
+            if (await reader.ReadAsync())
+            {
+                summary.PendingReceivables = reader.GetDouble(0);
+                summary.GrossOrderValue = reader.GetDouble(1);
+            }
+        }
+
+        var txs = new List<PaymentTransactionRecord>();
+        await using (var txCmd = new NpgsqlCommand("""
+            SELECT t.*, a.name AS agent_name
+            FROM payment_transactions t
+            LEFT JOIN delivery_agents a ON a.id = t.collected_by_agent_id
+            ORDER BY t.id DESC
+            LIMIT 40
+            """, conn))
+        await using (var reader = await txCmd.ExecuteReaderAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                txs.Add(new PaymentTransactionRecord
+                {
+                    Id = reader.GetInt64(reader.GetOrdinal("id")),
+                    OrderCode = GetNullableString(reader, "order_code"),
+                    WhatsappNumber = reader.GetString(reader.GetOrdinal("whatsapp_number")),
+                    CustomerName = reader.GetString(reader.GetOrdinal("customer_name")),
+                    Amount = reader.GetDouble(reader.GetOrdinal("amount")),
+                    PaymentMode = reader.GetString(reader.GetOrdinal("payment_mode")),
+                    TxType = reader.GetString(reader.GetOrdinal("tx_type")),
+                    Status = reader.GetString(reader.GetOrdinal("status")),
+                    CollectedByAgentId = GetNullableInt64(reader, "collected_by_agent_id"),
+                    AgentName = GetNullableString(reader, "agent_name"),
+                    CreatedAt = ReadIsoTimestamp(reader, "created_at"),
+                });
+            }
+        }
+
+        return (summary, txs);
+    }
+
+    public async Task<List<AreaDemandStat>> GetAreaDemandStatsAsync(int limit = 12)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT
+              area_name,
+              pincode,
+              COUNT(*) AS historical_orders,
+              COALESCE(SUM(can_count), 0) AS total_cans_ordered,
+              ROUND(AVG(can_count)::numeric, 1)::double precision AS avg_cans_per_order
+            FROM orders
+            GROUP BY area_name, pincode
+            ORDER BY total_cans_ordered DESC
+            LIMIT @limit
+            """, conn);
+        cmd.Parameters.AddWithValue("limit", limit);
+
+        var list = new List<AreaDemandStat>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var totalCans = reader.GetInt64(3);
+            var avgCans = reader.GetDouble(4);
+            var predicted = Math.Max(8, (long)Math.Round(totalCans * 0.35 + avgCans * 2));
+            var vehicles = Math.Max(1, (long)Math.Ceiling(predicted / 60.0));
+            list.Add(new AreaDemandStat
+            {
+                AreaName = reader.GetString(0),
+                Pincode = reader.GetString(1),
+                HistoricalOrders = reader.GetInt64(2),
+                TotalCansOrdered = totalCans,
+                AvgCansPerOrder = avgCans,
+                PredictedTomorrowCans = predicted,
+                RecommendedVehicles = vehicles,
+            });
+        }
+        return list;
+    }
+
+    public async Task UpdateRouteSequencesAsync(IEnumerable<(long OrderId, int Sequence, string Eta)> updates, DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        foreach (var u in updates)
+        {
+            await using var cmd = new NpgsqlCommand(
+                "UPDATE orders SET route_sequence = @seq, eta_time = @eta, updated_at = @updated WHERE id = @id", conn, tx);
+            cmd.Parameters.AddWithValue("seq", u.Sequence);
+            cmd.Parameters.AddWithValue("eta", u.Eta);
+            cmd.Parameters.AddWithValue("updated", updatedAt);
+            cmd.Parameters.AddWithValue("id", u.OrderId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await tx.CommitAsync();
+    }
+
+    // --- Reader Mappers ---
+
+    private static OrderRecord ReadOrder(NpgsqlDataReader r, bool includeAgentColumns)
+    {
+        return new OrderRecord
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            OrderCode = r.GetString(r.GetOrdinal("order_code")),
+            OrderType = r.GetString(r.GetOrdinal("order_type")),
+            WhatsappNumber = r.GetString(r.GetOrdinal("whatsapp_number")),
+            ContactPhone = r.GetString(r.GetOrdinal("contact_phone")),
+            CustomerName = r.GetString(r.GetOrdinal("customer_name")),
+            CanSize = r.GetString(r.GetOrdinal("can_size")),
+            CanCount = r.GetInt32(r.GetOrdinal("can_count")),
+            FestivalName = GetNullableString(r, "festival_name"),
+            PeopleCount = GetNullableInt32(r, "people_count"),
+            Address = r.GetString(r.GetOrdinal("address")),
+            AreaName = r.GetString(r.GetOrdinal("area_name")),
+            Pincode = r.GetString(r.GetOrdinal("pincode")),
+            Landmark = r.GetString(r.GetOrdinal("landmark")),
+            Lat = GetNullableDouble(r, "lat"),
+            Lng = GetNullableDouble(r, "lng"),
+            PreferredDate = r.GetString(r.GetOrdinal("preferred_date")),
+            PreferredTime = r.GetString(r.GetOrdinal("preferred_time")),
+            Status = r.GetString(r.GetOrdinal("status")),
+            AssignedAgentId = GetNullableInt64(r, "assigned_agent_id"),
+            AssignmentMethod = GetNullableString(r, "assignment_method"),
+            AgentName = includeAgentColumns ? GetNullableString(r, "agent_name") : null,
+            AgentPhone = includeAgentColumns ? GetNullableString(r, "agent_phone") : null,
+            AgentVehicle = includeAgentColumns ? GetNullableString(r, "agent_vehicle") : null,
+            BookedAt = ReadIsoTimestamp(r, "booked_at"),
+            UpdatedAt = ReadIsoTimestamp(r, "updated_at"),
+            DeliveredAt = ReadNullableIsoTimestamp(r, "delivered_at"),
+            UnitPrice = r.GetDouble(r.GetOrdinal("unit_price")),
+            TotalAmount = r.GetDouble(r.GetOrdinal("total_amount")),
+            PaymentMode = r.GetString(r.GetOrdinal("payment_mode")),
+            PaymentStatus = r.GetString(r.GetOrdinal("payment_status")),
+            EmptyCansReturned = r.GetInt32(r.GetOrdinal("empty_cans_returned")),
+            CashCollected = r.GetDouble(r.GetOrdinal("cash_collected")),
+            EtaTime = GetNullableString(r, "eta_time"),
+            RouteSequence = GetNullableInt32(r, "route_sequence"),
+            FailureReason = GetNullableString(r, "failure_reason"),
+            InvoiceNumber = GetNullableString(r, "invoice_number"),
+        };
+    }
+
+    private static DeliveryAgentRecord ReadAgent(NpgsqlDataReader r, bool includeStats)
+    {
+        var areasJson = r.GetString(r.GetOrdinal("areas"));
+        var pinsJson = r.GetString(r.GetOrdinal("pincodes"));
+        var agent = new DeliveryAgentRecord
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            Name = r.GetString(r.GetOrdinal("name")),
+            Phone = r.GetString(r.GetOrdinal("phone")),
+            Areas = JsonSerializer.Deserialize<List<string>>(areasJson) ?? new List<string>(),
+            Pincodes = JsonSerializer.Deserialize<List<string>>(pinsJson) ?? new List<string>(),
+            HubLat = r.GetDouble(r.GetOrdinal("hub_lat")),
+            HubLng = r.GetDouble(r.GetOrdinal("hub_lng")),
+            Active = r.GetInt32(r.GetOrdinal("active")),
+            VehicleInfo = r.GetString(r.GetOrdinal("vehicle_info")),
+        };
+
+        if (includeStats)
+        {
+            agent.PendingToday = Convert.ToInt32(r.GetInt64(r.GetOrdinal("pending_today")));
+            agent.DeliveredToday = Convert.ToInt32(r.GetInt64(r.GetOrdinal("delivered_today")));
+            agent.TotalActive = Convert.ToInt32(r.GetInt64(r.GetOrdinal("total_active")));
+        }
+
+        return agent;
+    }
+
+    private static CustomerRecord ReadCustomer(NpgsqlDataReader r)
+    {
+        return new CustomerRecord
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            WhatsappNumber = r.GetString(r.GetOrdinal("whatsapp_number")),
+            Name = r.GetString(r.GetOrdinal("name")),
+            Address = r.GetString(r.GetOrdinal("address")),
+            AreaName = r.GetString(r.GetOrdinal("area_name")),
+            Pincode = r.GetString(r.GetOrdinal("pincode")),
+            Landmark = r.GetString(r.GetOrdinal("landmark")),
+            Lat = GetNullableDouble(r, "lat"),
+            Lng = GetNullableDouble(r, "lng"),
+            WalletBalance = r.GetDouble(r.GetOrdinal("wallet_balance")),
+            CreditDue = r.GetDouble(r.GetOrdinal("credit_due")),
+            CansDeliveredTotal = r.GetInt32(r.GetOrdinal("cans_delivered_total")),
+            CansReturnedTotal = r.GetInt32(r.GetOrdinal("cans_returned_total")),
+            CansHeld = r.GetInt32(r.GetOrdinal("cans_held")),
+            DepositAmount = r.GetDouble(r.GetOrdinal("deposit_amount")),
+            AvgReorderDays = r.GetInt32(r.GetOrdinal("avg_reorder_days")),
+            LastOrderAt = ReadNullableIsoTimestamp(r, "last_order_at"),
+            PreferredLang = r.GetString(r.GetOrdinal("preferred_lang")),
+            CreatedAt = ReadIsoTimestamp(r, "created_at"),
+        };
+    }
+
+    private static LeadRecord ReadLead(NpgsqlDataReader r)
+    {
+        return new LeadRecord
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            Name = r.GetString(r.GetOrdinal("name")),
+            Phone = r.GetString(r.GetOrdinal("phone")),
+            AreaName = r.GetString(r.GetOrdinal("area_name")),
+            Pincode = r.GetString(r.GetOrdinal("pincode")),
+            Address = r.GetString(r.GetOrdinal("address")),
+            Lat = GetNullableDouble(r, "lat"),
+            Lng = GetNullableDouble(r, "lng"),
+            Source = r.GetString(r.GetOrdinal("source")),
+            Status = r.GetString(r.GetOrdinal("status")),
+            Notes = r.GetString(r.GetOrdinal("notes")),
+            CreatedAt = ReadIsoTimestamp(r, "created_at"),
+        };
+    }
+
+    private static string? GetNullableString(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.IsDBNull(idx) ? null : r.GetString(idx);
+    }
+
+    private static int? GetNullableInt32(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.IsDBNull(idx) ? null : r.GetInt32(idx);
+    }
+
+    private static long? GetNullableInt64(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.IsDBNull(idx) ? null : r.GetInt64(idx);
+    }
+
+    private static double? GetNullableDouble(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.IsDBNull(idx) ? null : r.GetDouble(idx);
+    }
+
+    private static string ReadIsoTimestamp(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.GetFieldValue<DateTimeOffset>(idx).ToUniversalTime().ToString("O");
+    }
+
+    private static string? ReadNullableIsoTimestamp(NpgsqlDataReader r, string col)
+    {
+        var idx = r.GetOrdinal(col);
+        return r.IsDBNull(idx) ? null : r.GetFieldValue<DateTimeOffset>(idx).ToUniversalTime().ToString("O");
+    }
+
+    [GeneratedRegex(@"^AQ-\d+$", RegexOptions.IgnoreCase)]
+    private static partial Regex OrderCodeRegex();
+
+    [GeneratedRegex(@"^\d{5,6}$")]
+    private static partial Regex PincodeRegex();
+}

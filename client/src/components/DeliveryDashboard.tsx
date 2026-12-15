@@ -171,8 +171,8 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
 
       {/* Delivery Agent Switcher (only visible inside Owner view, never in /delivery) */}
       {!lockedAgent && (
-        <div className="glass-panel" style={{ padding: 14, marginBottom: 20 }}>
-          <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+        <div className="glass-panel" style={{ padding: 14, marginBottom: 20, overflow: 'hidden', maxWidth: '100%', minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, maxWidth: '100%' }}>
             {agents.map((agent) => {
               const active = agent.id === selectedAgentId;
               return (
@@ -218,11 +218,12 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
             gap: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 220px', minWidth: 0 }}>
             <div
               style={{
                 width: 42,
                 height: 42,
+                flexShrink: 0,
                 borderRadius: 14,
                 background: 'linear-gradient(135deg, #0071e3 0%, #38bdf8 100%)',
                 color: '#fff',
@@ -233,17 +234,17 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
             >
               <Truck size={20} />
             </div>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: 15.5 }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 15.5, overflowWrap: 'anywhere' }}>
                 {currentAgent.name} · {currentAgent.vehicle_info}
               </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2, overflowWrap: 'anywhere' }}>
                 {currentAgent.phone} · Zones: {currentAgent.areas.join(', ')} ({currentAgent.pincodes.join(', ')})
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <span className="pill pill-picked">{pendingCount} Pending</span>
             <span className="pill pill-delivered">{deliveredCount} Delivered</span>
           </div>
@@ -298,9 +299,9 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
                   opacity: isDelivered ? 0.8 : 1,
                 }}
               >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
                       {order.route_sequence && (
                         <span className="pill pill-in_transit" style={{ padding: '3px 9px' }}>
                           Stop #{order.route_sequence}
@@ -311,8 +312,8 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
                     <span className={`pill pill-${order.status}`}>{STATUS_LABELS[order.status]}</span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontWeight: 600, fontSize: 15 }}>{order.customer_name}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                    <span style={{ fontWeight: 600, fontSize: 15, minWidth: 0, overflowWrap: 'anywhere' }}>{order.customer_name}</span>
                     <span className={`pill pill-${order.order_type}`} style={{ fontSize: 11, padding: '2px 8px' }}>
                       {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                     </span>
@@ -320,12 +321,12 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
 
                   <div
                     className="glass-card"
-                    style={{ padding: '12px 14px', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}
+                    style={{ padding: '12px 14px', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}
                   >
-                    <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                        <Package size={15} color="#0071e3" />
-                        {order.can_count} × {order.can_size}
+                    <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                        <Package size={15} color="#0071e3" style={{ flexShrink: 0 }} />
+                        <span>{order.can_count} × {order.can_size}</span>
                       </span>
                       <span style={{ fontSize: 13, color: order.payment_status === 'paid' ? '#15803d' : '#b45309' }}>
                         ₹{order.total_amount || 0} · {order.payment_status === 'paid' ? 'PAID' : 'COD'}
@@ -333,13 +334,13 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
                     </div>
                     {order.festival_name && (
                       <div style={{ fontSize: 12.5, color: '#7e22ce', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
-                        <Building2 size={13} />
-                        {order.festival_name}
+                        <Building2 size={13} style={{ flexShrink: 0 }} />
+                        <span style={{ minWidth: 0 }}>{order.festival_name}</span>
                       </div>
                     )}
-                    <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start', minWidth: 0 }}>
                       <MapPin size={14} color="#0ea5e9" style={{ flexShrink: 0, marginTop: 2 }} />
-                      <span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
                         {order.address}, <strong>{order.area_name}</strong> - {order.pincode}
                       </span>
                     </div>
@@ -464,7 +465,7 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
                   {/* Delivery Updates Section */}
                   {!isDelivered && !isFailed ? (
                     <>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
+                      <div className="modal-two-col" style={{ marginBottom: 14 }}>
                         <div>
                           <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
                             Empty Cans Returned

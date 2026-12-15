@@ -392,17 +392,18 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           gap: 12,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Sparkles size={18} color="#0071e3" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 240px', minWidth: 0 }}>
+          <Sparkles size={18} color="#0071e3" style={{ flexShrink: 0 }} />
           <span style={{ fontWeight: 600, fontSize: 14 }}>Smart Delivery Auto-Assignment</span>
           <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             Assign all unassigned orders automatically using your preferred rule:
           </span>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
           <select
             className="glass-select"
+            style={{ minWidth: 0, maxWidth: '100%', flex: '1 1 170px' }}
             value={bulkMethod}
             onChange={(e) => setBulkMethod(e.target.value as 'distance' | 'pincode' | 'area')}
             aria-label="Bulk assignment strategy"
@@ -676,8 +677,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
               <div className="mobile-card-list">
                 {orders.map((order) => (
                   <div key={order.id} className="mobile-order-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
                         <span style={{ fontWeight: 700, fontSize: 15.5 }}>{order.order_code}</span>
                         <span className={`pill pill-${order.order_type}`} style={{ fontSize: 11, padding: '2px 8px' }}>
                           {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
@@ -685,7 +686,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </div>
                       <select
                         className={`pill pill-${order.status}`}
-                        style={{ cursor: 'pointer', fontSize: 11.5 }}
+                        style={{ cursor: 'pointer', fontSize: 11.5, maxWidth: '100%', minWidth: 0 }}
                         value={order.status}
                         onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                       >
@@ -697,15 +698,15 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </select>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                      <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                      <div style={{ minWidth: 0, flex: '1 1 140px' }}>
                         <div style={{ fontWeight: 600, fontSize: 14.5 }}>{order.customer_name}</div>
                         <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                          <Phone size={12} />
-                          {order.contact_phone}
+                          <Phone size={12} style={{ flexShrink: 0 }} />
+                          <span>{order.contact_phone}</span>
                         </div>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
+                      <div style={{ textAlign: 'right', minWidth: 0 }}>
                         <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                           {order.can_count} × {order.can_size}
                         </div>
@@ -722,9 +723,9 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </div>
                     )}
 
-                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start', minWidth: 0 }}>
                       <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: '#0071e3' }} />
-                      <span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
                         <strong>{order.area_name} ({order.pincode})</strong> — {order.address}
                         {order.landmark ? ` · ${order.landmark}` : ''}
                       </span>

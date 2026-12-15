@@ -163,7 +163,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}>
               <SlidingPillTabs<'distance' | 'area'>
                 ariaLabel="Grouping strategy"
                 value={clusterMode}
@@ -225,9 +225,9 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                     className="glass-panel"
                     style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}
                   >
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
-                        <div style={{ fontWeight: 700, fontSize: 15.5 }}>{cluster.label}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <div style={{ fontWeight: 700, fontSize: 15.5, minWidth: 0, flex: '1 1 160px' }}>{cluster.label}</div>
                         <span className="pill pill-delivered">{cluster.estimatedRouteKm} km spread</span>
                       </div>
 
@@ -237,17 +237,17 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                         <span className="pill pill-home">{cluster.pincodes.join(', ')}</span>
                       </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', minWidth: 0 }}>
                         {cluster.orders.slice(0, 8).map((o) => (
                           <div
                             key={o.id}
                             className="glass-card"
-                            style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}
+                            style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, minWidth: 0 }}
                           >
-                            <span>
+                            <span style={{ minWidth: 0, flex: '1 1 160px' }}>
                               <strong>{o.order_code}</strong> · {o.customer_name} ({o.area_name})
                             </span>
-                            <span style={{ fontWeight: 600, color: '#0071e3' }}>
+                            <span style={{ fontWeight: 600, color: '#0071e3', flexShrink: 0 }}>
                               {o.can_count} × {o.can_size}
                             </span>
                           </div>
@@ -260,14 +260,14 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
                       <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
                         On-Demand Partner (Recommended: {cluster.recommendedAgentName || 'Any'})
                       </label>
-                      <div style={{ display: 'flex', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
                         <select
                           className="glass-select"
-                          style={{ flex: 1 }}
+                          style={{ flex: '1 1 170px', minWidth: 0, maxWidth: '100%' }}
                           value={selectedAgentId}
                           onChange={(e) =>
                             setClusterAgentPick((prev) => ({
@@ -316,7 +316,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}>
               <Calendar size={16} color="#0071e3" />
               <input type="date" className="glass-input" value={date} onChange={(e) => setDate(e.target.value)} />
               <span className="pill pill-order_made">{totalStops} Active Stops</span>
@@ -343,11 +343,11 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
             <div className="delivery-grid">
               {routes.map((r) => (
                 <div key={r.agentId} className="glass-panel" style={{ padding: 20 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                    <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <div style={{ minWidth: 0, flex: '1 1 160px' }}>
                       <div style={{ fontWeight: 700, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Truck size={16} color="#0071e3" />
-                        {r.agentName}
+                        <Truck size={16} color="#0071e3" style={{ flexShrink: 0 }} />
+                        <span style={{ minWidth: 0 }}>{r.agentName}</span>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{r.vehicleInfo}</div>
                     </div>
@@ -370,9 +370,9 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                         <div
                           key={stop.id}
                           className="glass-card"
-                          style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                          style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}
                         >
-                          <div>
+                          <div style={{ minWidth: 0, flex: '1 1 170px' }}>
                             <div style={{ fontWeight: 600, fontSize: 13.5 }}>
                               #{stop.sequence} · {stop.customer_name} ({stop.order_code})
                             </div>
@@ -399,8 +399,8 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
       {subTab === 'forecast' && forecast && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="glass-panel" style={{ padding: 22 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+              <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                 <h2 style={{ fontSize: 18, fontWeight: 700 }}>Area-Wise Tomorrow Demand Forecast</h2>
                 <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
                   Predicted can requirements & recommended vehicles per delivery zone
@@ -462,7 +462,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div className="forecast-two-col">
             <div className="glass-panel" style={{ padding: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 12 }}>
                 <BellRing size={17} color="#0071e3" />
@@ -476,9 +476,9 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                     <div
                       key={c.id}
                       className="glass-card"
-                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
                     >
-                      <div>
+                      <div style={{ minWidth: 0, flex: '1 1 160px' }}>
                         <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                           {c.area_name} · Last ordered {c.daysSinceLastOrder}d ago · Suggest {c.suggestedCans} cans
@@ -511,9 +511,9 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                     <div
                       key={c.id}
                       className="glass-card"
-                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
                     >
-                      <div>
+                      <div style={{ minWidth: 0, flex: '1 1 160px' }}>
                         <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
                         <div style={{ fontSize: 12, color: '#e11d48', fontWeight: 500 }}>
                           {c.area_name} · Inactive for {c.daysSinceLastOrder} days

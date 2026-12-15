@@ -1,0 +1,478 @@
+using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
+using Waters.Api.Data;
+using Waters.Api.Models;
+using Waters.Api.Services;
+
+namespace Waters.Api.Controllers;
+
+[ApiController]
+[Route("api/orders")]
+public sealed class OrdersController : ControllerBase
+{
+    private readonly IWatersRepository _repo;
+    private readonly AssignmentService _assignment;
+    private readonly IWhatsAppService _whatsApp;
+
+    public OrdersController(IWatersRepository repo, AssignmentService assignment, IWhatsAppService whatsApp)
+    {
+        _repo = repo;
+        _assignment = assignment;
+        _whatsApp = whatsApp;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 25,
+        [FromQuery] string sortBy = "booked_at",
+        [FromQuery] string sortDir = "desc",
+        [FromQuery] string? status = null,
+        [FromQuery] string? orderType = null,
+        [FromQuery] long? agentId = null,
+        [FromQuery] bool unassignedOnly = false,
+        [FromQuery] bool activeOnly = false,
+        [FromQuery] string? phone = null,
+        [FromQuery] string? search = null)
+    {
+        var sw = Stopwatch.StartNew();
+        var clampedPage = Math.Max(1, page);
+        var clampedLimit = Math.Min(100, Math.Max(1, limit));
+
+        var (rows, total) = await _repo.QueryOrdersAsync(new OrderQueryParams
+        {
+            Page = clampedPage,
+            Limit = clampedLimit,
+            SortBy = sortBy,
+            SortDir = sortDir,
+            Status = status,
+            OrderType = orderType,
+            AgentId = agentId,
+            UnassignedOnly = unassignedOnly,
+            ActiveOnly = activeOnly,
+            Phone = phone,
+            Search = search,
+        });
+
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)clampedLimit));
+        return Ok(new
+        {
+            data = rows,
+            meta = new PagedOrdersMeta
+            {
+                Total = total,
+                Page = clampedPage,
+                Limit = clampedLimit,
+                TotalPages = totalPages,
+                QueryTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+            },
+        });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreateOrderRequest? body)
+    {
+        if (body is null ||
+            string.IsNullOrWhiteSpace(body.CustomerName) ||
+            string.IsNullOrWhiteSpace(body.WhatsappNumber) ||
+            string.IsNullOrWhiteSpace(body.Address) ||
+            string.IsNullOrWhiteSpace(body.AreaName) ||
+            string.IsNullOrWhiteSpace(body.Pincode))
+        {
+            return BadRequest(new { error = "Customer name, phone, address, area, and pincode are required." });
+        }
+
+        var orderType = body.OrderType == "commercial" ? "commercial" : "home";
+        var canSize = string.IsNullOrWhiteSpace(body.CanSize) ? "20L Can" : body.CanSize;
+        var canCount = Math.Max(1, body.CanCount ?? 2);
+        var paymentMode = string.IsNullOrWhiteSpace(body.PaymentMode) ? "cod" : body.PaymentMode;
+        var preferredDate = string.IsNullOrWhiteSpace(body.PreferredDate)
+            ? DateTimeOffset.UtcNow.ToString("yyyy-MM-dd")
+            : body.PreferredDate;
+        var preferredTime = string.IsNullOrWhiteSpace(body.PreferredTime)
+            ? "09:00 AM - 11:00 AM"
+            : body.PreferredTime;
+        var contactPhone = string.IsNullOrWhiteSpace(body.ContactPhone)
+            ? body.WhatsappNumber
+            : body.ContactPhone;
+
+        var coords = GeoHelper.ResolveCoordinates(body.AreaName, body.Pincode);
+        var unitPrice = PricingHelper.GetCanUnitPrice(canSize);
+        var totalAmount = unitPrice * canCount;
+        var paymentStatus = paymentMode is "upi" or "wallet" ? "paid" : "pending";
+        var nowIso = DateTimeOffset.UtcNow.ToString("O");
+
+        var record = new OrderRecord
+        {
+            OrderType = orderType,
+            WhatsappNumber = body.WhatsappNumber,
+            ContactPhone = contactPhone,
+            CustomerName = body.CustomerName,
+            CanSize = canSize,
+            CanCount = canCount,
+            FestivalName = string.IsNullOrWhiteSpace(body.FestivalName) ? null : body.FestivalName,
+            PeopleCount = body.PeopleCount,
+            Address = body.Address,
+            AreaName = body.AreaName,
+            Pincode = body.Pincode,
+            Landmark = body.Landmark ?? string.Empty,
+            Lat = coords.Lat,
+            Lng = coords.Lng,
+            PreferredDate = preferredDate,
+            PreferredTime = preferredTime,
+            Status = OrderStatuses.OrderMade,
+            BookedAt = nowIso,
+            UpdatedAt = nowIso,
+            UnitPrice = unitPrice,
+            TotalAmount = totalAmount,
+            PaymentMode = paymentMode,
+            PaymentStatus = paymentStatus,
+        };
+
+        var (id, orderCode) = await _repo.CreateOrderAsync(record);
+        var invoiceNumber = record.InvoiceNumber ?? PricingHelper.GenerateInvoiceNumber(orderCode);
+
+        await _repo.UpsertCustomerAsync(new CustomerUpsertInput
+        {
+            WhatsappNumber = body.WhatsappNumber,
+            Name = body.CustomerName,
+            Address = body.Address,
+            AreaName = body.AreaName,
+            Pincode = body.Pincode,
+            Landmark = body.Landmark ?? string.Empty,
+            Lat = coords.Lat,
+            Lng = coords.Lng,
+        });
+
+        if (paymentStatus == "paid")
+        {
+            await _repo.InsertPaymentTransactionAsync(new PaymentTransactionRecord
+            {
+                OrderCode = orderCode,
+                WhatsappNumber = body.WhatsappNumber,
+                CustomerName = body.CustomerName,
+                Amount = totalAmount,
+                PaymentMode = paymentMode,
+                TxType = "order_payment",
+                Status = "paid",
+            });
+        }
+
+        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        {
+            OrderCode = orderCode,
+            WhatsappNumber = body.WhatsappNumber,
+            ContactPhone = contactPhone,
+            CustomerName = body.CustomerName,
+            CanSize = canSize,
+            CanCount = canCount,
+            Status = OrderStatuses.OrderMade,
+            PreferredDate = preferredDate,
+            PreferredTime = preferredTime,
+            TotalAmount = totalAmount,
+            PaymentMode = paymentMode,
+            InvoiceNumber = invoiceNumber,
+        });
+
+        return StatusCode(201, new
+        {
+            id,
+            order_code = orderCode,
+            invoice_number = invoiceNumber,
+            total_amount = totalAmount,
+        });
+    }
+
+    [HttpGet("stats")]
+    public async Task<IActionResult> Stats()
+    {
+        var stats = await _repo.GetOrderStatsAsync();
+        return Ok(stats);
+    }
+
+    [HttpGet("revenue")]
+    public async Task<IActionResult> Revenue([FromQuery] string period = "day")
+    {
+        var revenue = await _repo.GetRevenueAsync(period);
+        return Ok(revenue);
+    }
+
+    [HttpGet("clusters")]
+    public async Task<IActionResult> Clusters(
+        [FromQuery] string mode = "distance",
+        [FromQuery] double radiusKm = 3,
+        [FromQuery] string? date = null,
+        [FromQuery] bool includeAssigned = false)
+    {
+        var normalizedMode = mode == "area" ? "area" : "distance";
+        var clampedRadius = Math.Min(25, Math.Max(0.5, radiusKm));
+        var clusters = await _assignment.BuildOrderClustersAsync(normalizedMode, clampedRadius, date, includeAssigned);
+        return Ok(new { mode = normalizedMode, radiusKm = clampedRadius, clusters });
+    }
+
+    [HttpPost("clusters/assign")]
+    public async Task<IActionResult> AssignCluster([FromBody] ClusterAssignRequest? body)
+    {
+        var orderIds = body?.OrderIds?.Where(x => x > 0).ToList() ?? new List<long>();
+        var agentId = body?.AgentId ?? 0;
+        var method = body?.Method is "manual" or "distance" or "pincode" or "area"
+            ? body.Method
+            : "distance";
+
+        if (orderIds.Count == 0 || agentId <= 0)
+            return BadRequest(new { error = "orderIds and agentId are required." });
+
+        var result = await _assignment.AssignClusterBatchAsync(orderIds, agentId, method);
+        if (result is null)
+            return NotFound(new { error = "Agent or orders not found." });
+
+        return Ok(new
+        {
+            assignedCount = result.Value.AssignedCount,
+            agentId = result.Value.AgentId,
+            agentName = result.Value.AgentName,
+        });
+    }
+
+    [HttpPost("bulk-assign")]
+    public async Task<IActionResult> BulkAssign([FromBody] BulkAssignRequest? body)
+    {
+        var method = body?.Method ?? "pincode";
+        if (method is not ("distance" or "pincode" or "area"))
+            return BadRequest(new { error = "Bulk assign requires method: distance, pincode, or area." });
+
+        var limit = Math.Min(5000, Math.Max(1, body?.Limit ?? 500));
+        var assignedCount = await _assignment.BulkAutoAssignUnassignedAsync(method, limit);
+        return Ok(new { assignedCount, method });
+    }
+
+    [HttpPatch("{id:long}")]
+    public async Task<IActionResult> Update(long id, [FromBody] UpdateOrderRequest? body)
+    {
+        var existing = await _repo.GetOrderByIdAsync(id);
+        if (existing is null)
+            return NotFound(new { error = "Order not found." });
+
+        var orderType = body?.OrderType == "commercial" ? "commercial"
+            : body?.OrderType == "home" ? "home"
+            : existing.OrderType;
+
+        var customerName = !string.IsNullOrWhiteSpace(body?.CustomerName) ? body.CustomerName.Trim() : existing.CustomerName;
+        var contactPhone = !string.IsNullOrWhiteSpace(body?.ContactPhone) ? body.ContactPhone.Trim() : existing.ContactPhone;
+        var canSize = !string.IsNullOrWhiteSpace(body?.CanSize) ? body.CanSize : existing.CanSize;
+        var canCount = body?.CanCount is not null ? Math.Max(1, body.CanCount.Value) : existing.CanCount;
+        var businessName = orderType == "commercial"
+            ? (body?.FestivalName is not null ? (string.IsNullOrWhiteSpace(body.FestivalName) ? null : body.FestivalName) : existing.FestivalName)
+            : null;
+        var peopleCount = orderType == "commercial"
+            ? (body?.PeopleCount is not null ? body.PeopleCount : existing.PeopleCount)
+            : null;
+        var address = body?.Address is not null ? body.Address.Trim() : existing.Address;
+        var areaName = body?.AreaName is not null ? body.AreaName.Trim() : existing.AreaName;
+        var pincode = body?.Pincode is not null ? body.Pincode.Trim() : existing.Pincode;
+        var landmark = body?.Landmark is not null ? body.Landmark.Trim() : existing.Landmark;
+        var preferredDate = !string.IsNullOrWhiteSpace(body?.PreferredDate) ? body.PreferredDate : existing.PreferredDate;
+        var preferredTime = !string.IsNullOrWhiteSpace(body?.PreferredTime) ? body.PreferredTime : existing.PreferredTime;
+        var paymentMode = !string.IsNullOrWhiteSpace(body?.PaymentMode) ? body.PaymentMode : existing.PaymentMode;
+
+        var coords = GeoHelper.ResolveCoordinates(areaName, pincode);
+        var unitPrice = PricingHelper.GetCanUnitPrice(canSize);
+        var totalAmount = unitPrice * canCount;
+
+        existing.OrderType = orderType;
+        existing.CustomerName = customerName;
+        existing.ContactPhone = contactPhone;
+        existing.CanSize = canSize;
+        existing.CanCount = canCount;
+        existing.FestivalName = businessName;
+        existing.PeopleCount = peopleCount;
+        existing.Address = address;
+        existing.AreaName = areaName;
+        existing.Pincode = pincode;
+        existing.Landmark = landmark;
+        existing.Lat = coords.Lat;
+        existing.Lng = coords.Lng;
+        existing.PreferredDate = preferredDate;
+        existing.PreferredTime = preferredTime;
+        existing.PaymentMode = paymentMode;
+        existing.UnitPrice = unitPrice;
+        existing.TotalAmount = totalAmount;
+
+        await _repo.UpdateOrderAsync(existing);
+        var updated = await _repo.GetOrderByIdAsync(id);
+        return Ok(new { data = updated });
+    }
+
+    [HttpPost("{id:long}/cancel")]
+    public async Task<IActionResult> Cancel(long id, [FromBody] CancelOrderRequest? body)
+    {
+        var order = await _repo.GetOrderByIdAsync(id);
+        if (order is null)
+            return NotFound(new { error = "Order not found." });
+
+        if (order.Status == OrderStatuses.Delivered)
+            return BadRequest(new { error = "Delivered orders cannot be cancelled." });
+
+        var reason = !string.IsNullOrWhiteSpace(body?.Reason) ? body.Reason.Trim() : "Cancelled on request";
+        await _repo.CancelOrderAsync(id, reason, DateTimeOffset.UtcNow);
+
+        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        {
+            OrderCode = order.OrderCode,
+            WhatsappNumber = order.WhatsappNumber,
+            ContactPhone = order.ContactPhone,
+            CustomerName = order.CustomerName,
+            CanSize = order.CanSize,
+            CanCount = order.CanCount,
+            Status = OrderStatuses.Cancelled,
+            PreferredDate = order.PreferredDate,
+            PreferredTime = order.PreferredTime,
+            FailureReason = reason,
+        });
+
+        return Ok(new { id, order_code = order.OrderCode, status = OrderStatuses.Cancelled, whatsappNotified = true });
+    }
+
+    [HttpDelete]
+    public async Task<IActionResult> DeleteAll([FromQuery] string scope = "all")
+    {
+        var normalized = scope == "cancelled" ? "cancelled" : "all";
+        var deletedCount = await _repo.DeleteOrdersAsync(normalized);
+        return Ok(new { deleted = true, scope = normalized, deletedCount });
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> DeleteOne(long id)
+    {
+        var existing = await _repo.GetOrderByIdAsync(id);
+        if (existing is null)
+            return NotFound(new { error = "Order not found." });
+
+        await _repo.DeleteOrderAsync(id);
+        return Ok(new { deleted = true, id, order_code = existing.OrderCode });
+    }
+
+    [HttpPost("{id:long}/assign")]
+    public async Task<IActionResult> Assign(long id, [FromBody] AssignOrderRequest? body)
+    {
+        var method = body?.Method ?? "manual";
+        if (method is not ("manual" or "distance" or "pincode" or "area"))
+            return BadRequest(new { error = "Invalid assignment method. Use manual, distance, pincode, or area." });
+
+        if (method == "manual" && (body?.AgentId is null or <= 0))
+            return BadRequest(new { error = "agentId is required for manual assignment." });
+
+        var result = await _assignment.AssignOrderAsync(id, method, body?.AgentId);
+        if (result is null)
+            return NotFound(new { error = "Order or delivery agent not found." });
+
+        return Ok(new
+        {
+            orderId = result.OrderId,
+            agentId = result.AgentId,
+            agentName = result.AgentName,
+            method = result.Method,
+            reason = result.Reason,
+        });
+    }
+
+    [HttpPatch("{id:long}/status")]
+    public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdateOrderStatusRequest? body)
+    {
+        var status = body?.Status ?? string.Empty;
+        if (!OrderStatuses.Valid.Contains(status))
+            return BadRequest(new { error = "Invalid order status." });
+
+        var order = await _repo.GetOrderByIdAsync(id);
+        if (order is null)
+            return NotFound(new { error = "Order not found." });
+
+        var emptyCansReturned = body?.EmptyCansReturned is not null ? Math.Max(0, body.EmptyCansReturned.Value) : (int?)null;
+        var cashCollected = body?.CashCollected is not null ? Math.Max(0, body.CashCollected.Value) : (double?)null;
+        var failureReason = !string.IsNullOrWhiteSpace(body?.FailureReason) ? body.FailureReason.Trim() : null;
+
+        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset? deliveredAt = status == OrderStatuses.Delivered ? now : null;
+        var nextPayStatus = status == OrderStatuses.Delivered && ((cashCollected is > 0) || order.PaymentStatus == "paid")
+            ? "paid"
+            : order.PaymentStatus;
+
+        await _repo.UpdateOrderStatusAsync(
+            id,
+            status,
+            now,
+            deliveredAt,
+            emptyCansReturned,
+            cashCollected,
+            nextPayStatus,
+            failureReason);
+
+        if (status == OrderStatuses.Delivered)
+        {
+            await _repo.UpsertCustomerAsync(new CustomerUpsertInput
+            {
+                WhatsappNumber = order.WhatsappNumber,
+                Name = order.CustomerName,
+                Address = order.Address,
+                AreaName = order.AreaName,
+                Pincode = order.Pincode,
+            });
+
+            var returned = emptyCansReturned ?? 0;
+            await _repo.ApplyOrderDeliveredToCustomerAsync(order.WhatsappNumber, order.CanCount, returned, now);
+
+            if (cashCollected is > 0)
+            {
+                await _repo.InsertPaymentTransactionAsync(new PaymentTransactionRecord
+                {
+                    OrderCode = order.OrderCode,
+                    WhatsappNumber = order.WhatsappNumber,
+                    CustomerName = order.CustomerName,
+                    Amount = cashCollected.Value,
+                    PaymentMode = "cod",
+                    TxType = "order_payment",
+                    Status = "paid",
+                    CollectedByAgentId = order.AssignedAgentId,
+                });
+            }
+        }
+
+        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        {
+            OrderCode = order.OrderCode,
+            WhatsappNumber = order.WhatsappNumber,
+            ContactPhone = order.ContactPhone,
+            CustomerName = order.CustomerName,
+            CanSize = order.CanSize,
+            CanCount = order.CanCount,
+            Status = status,
+            PreferredDate = order.PreferredDate,
+            PreferredTime = order.PreferredTime,
+            AgentName = order.AgentName,
+            AgentPhone = order.AgentPhone,
+            TotalAmount = order.TotalAmount,
+            PaymentMode = order.PaymentMode,
+            EtaTime = order.EtaTime,
+            InvoiceNumber = order.InvoiceNumber,
+            EmptyCansReturned = emptyCansReturned ?? 0,
+            FailureReason = failureReason,
+        });
+
+        return Ok(new
+        {
+            id,
+            order_code = order.OrderCode,
+            status,
+            whatsappNotified = true,
+            updatedAt = now.ToString("O"),
+        });
+    }
+
+    [HttpPost("benchmark/seed")]
+    public async Task<IActionResult> BenchmarkSeed([FromBody] BenchmarkSeedRequest? body)
+    {
+        var count = Math.Min(100000, Math.Max(100, body?.Count ?? 25000));
+        var result = await _repo.BulkSeedOrdersAsync(count);
+        return Ok(result);
+    }
+}

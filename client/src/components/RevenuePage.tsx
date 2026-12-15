@@ -59,7 +59,7 @@ export function RevenuePage({ onNotify }: RevenuePageProps) {
           </p>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
           <SlidingPillTabs<'day' | 'month' | 'year'>
             ariaLabel="Revenue period"
             value={period}
@@ -126,7 +126,7 @@ export function RevenuePage({ onNotify }: RevenuePageProps) {
           </div>
 
           <div className="glass-panel" style={{ padding: 22 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16 }}>
                 <TrendingUp size={18} color="#0071e3" />
                 {period === 'day'

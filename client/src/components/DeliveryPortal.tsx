@@ -5,7 +5,7 @@ import { api } from '../api';
 import type { DeliveryAgent } from '../types';
 import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
 
-const TOKEN_STORAGE_KEY = 'shakthi_delivery_token';
+const TOKEN_STORAGE_KEY = 'waters_delivery_token';
 
 const DEMO_PARTNERS = [
   { name: 'Arjun Kumar', phone: '+919845011101' },
@@ -226,7 +226,7 @@ export function DeliveryPortal() {
               <span className="apple-brand-icon">
                 <Droplets size={15} />
               </span>
-              <span>Shakthi Waters</span>
+              <span>Waters</span>
             </button>
 
             {/* Desktop Apple-style minimal centered links */}

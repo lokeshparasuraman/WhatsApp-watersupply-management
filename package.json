@@ -1,13 +1,14 @@
 {
-  "name": "aquaflow-whatsapp-water-supply",
+  "name": "waters-whatsapp-water-supply",
   "version": "1.0.0",
   "private": true,
-  "description": "WhatsApp Water Can Supply Automation with Owner & Delivery Dashboards",
+  "description": "Waters WhatsApp Water Can Supply Automation with Owner & Delivery Dashboards (C# ASP.NET Core + PostgreSQL)",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c cyan,blue \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "build": "npm --prefix server run build && npm --prefix client run build",
-    "start": "npm --prefix server run start",
-    "seed:lakh": "npm --prefix server run seed:lakh"
+    "dev": "concurrently -n API,WEB -c cyan,blue \"dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile\" \"npm --prefix client run dev\"",
+    "build": "dotnet build server/Waters.Api/Waters.Api.csproj && npm --prefix client run build",
+    "start": "dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile --configuration Release",
+    "test": "dotnet test server/Waters.Tests/Waters.Tests.csproj",
+    "seed:lakh": "dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile -- --seed-lakh"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

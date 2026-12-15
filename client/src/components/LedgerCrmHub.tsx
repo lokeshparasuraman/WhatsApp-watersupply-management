@@ -243,8 +243,8 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
               <div className="mobile-card-list">
                 {customers.map((c) => (
                   <div key={c.id} className="mobile-order-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ minWidth: 0, flex: '1 1 150px' }}>
                         <div style={{ fontWeight: 700, fontSize: 15 }}>{c.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.whatsapp_number}</div>
                       </div>
@@ -267,11 +267,11 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
                       <span style={{ color: '#15803d' }}>Wallet: ₹{c.wallet_balance}</span>
                       {c.credit_due > 0 && <span style={{ color: '#e11d48' }}>Due: ₹{c.credit_due}</span>}
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" className="btn btn-glass btn-sm" style={{ flex: 1 }} onClick={() => handleReturnCan(c)} disabled={c.cans_held <= 0}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button type="button" className="btn btn-glass btn-sm" style={{ flex: '1 1 120px' }} onClick={() => handleReturnCan(c)} disabled={c.cans_held <= 0}>
                         -1 Empty Back
                       </button>
-                      <button type="button" className="btn btn-soft-blue btn-sm" style={{ flex: 1 }} onClick={() => handleTopup(c)}>
+                      <button type="button" className="btn btn-soft-blue btn-sm" style={{ flex: '1 1 100px' }} onClick={() => handleTopup(c)}>
                         <Wallet size={13} />
                         +₹500
                       </button>
@@ -351,11 +351,11 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
               <div className="mobile-card-list">
                 {finance.transactions.map((tx) => (
                   <div key={tx.id} className="mobile-order-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 700, fontSize: 14.5 }}>{tx.customer_name}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: 14.5, minWidth: 0 }}>{tx.customer_name}</span>
                       <span style={{ fontWeight: 700, fontSize: 15, color: '#15803d' }}>₹{tx.amount}</span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                       <span>{tx.order_code || tx.tx_type.replace('_', ' ')}</span>
                       <span className="pill pill-order_made" style={{ fontSize: 11 }}>{tx.payment_mode.toUpperCase()}</span>
                     </div>
@@ -392,9 +392,9 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
           <div className="delivery-grid">
             {subs.map((s) => (
               <div key={s.id} className="glass-panel" style={{ padding: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <span style={{ fontWeight: 700, fontSize: 15.5 }}>{s.customer_name}</span>
-                  <span className={`pill ${s.active ? 'pill-delivered' : 'pill-regular'}`}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15.5, minWidth: 0 }}>{s.customer_name}</span>
+                  <span className={`pill ${s.active ? 'pill-delivered' : 'pill-cancelled'}`}>
                     {s.active ? 'Active' : 'Paused'}
                   </span>
                 </div>
@@ -428,7 +428,7 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
           >
             <input
               className="glass-input"
-              style={{ flex: '1 1 160px' }}
+              style={{ flex: '1 1 160px', minWidth: 0, width: '100%' }}
               required
               placeholder="Shop / Customer Name"
               value={newLead.name}
@@ -436,7 +436,7 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
             />
             <input
               className="glass-input"
-              style={{ flex: '1 1 140px' }}
+              style={{ flex: '1 1 140px', minWidth: 0, width: '100%' }}
               required
               placeholder="Phone (+91...)"
               value={newLead.phone}
@@ -444,7 +444,7 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
             />
             <input
               className="glass-input"
-              style={{ flex: '1 1 130px' }}
+              style={{ flex: '1 1 130px', minWidth: 0, width: '100%' }}
               required
               placeholder="Area Name"
               value={newLead.area_name}
@@ -452,7 +452,7 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
             />
             <input
               className="glass-input"
-              style={{ flex: '1 1 180px' }}
+              style={{ flex: '1 1 180px', minWidth: 0, width: '100%' }}
               placeholder="Notes (e.g. needs 10 cans/day)"
               value={newLead.notes}
               onChange={(e) => setNewLead({ ...newLead, notes: e.target.value })}
@@ -466,8 +466,8 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
           <div className="delivery-grid">
             {leads.map((l) => (
               <div key={l.id} className="glass-panel" style={{ padding: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <span style={{ fontWeight: 700, fontSize: 15.5 }}>{l.name}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15.5, minWidth: 0 }}>{l.name}</span>
                   <span
                     className={`pill ${
                       l.status === 'converted' ? 'pill-delivered' : l.status === 'invited' ? 'pill-in_transit' : 'pill-picked'

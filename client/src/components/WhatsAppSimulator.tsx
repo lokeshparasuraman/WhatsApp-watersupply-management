@@ -102,7 +102,7 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
 
       <div className="wa-layout">
         {/* Left Sidebar: Customer Identity + Active Orders Right Now */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
           <div className="glass-panel" style={{ padding: 20 }}>
             <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>Simulate Customer Phone</div>
             <input
@@ -195,11 +195,12 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
         {/* Right Panel: Liquid Glass WhatsApp Chat Window */}
         <div className="glass-panel wa-phone-shell">
           <div className="wa-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
               <div
                 style={{
                   width: 40,
                   height: 40,
+                  flexShrink: 0,
                   borderRadius: '50%',
                   background: 'linear-gradient(135deg, #16a34a 0%, #22c55e 100%)',
                   color: 'white',
@@ -210,9 +211,9 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
               >
                 <MessageCircle size={20} />
               </div>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>Shakthi Waters Bot</div>
-                <div style={{ fontSize: 12, color: '#15803d', fontWeight: 500 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>Waters Bot</div>
+                <div style={{ fontSize: 12, color: '#15803d', fontWeight: 500, overflowWrap: 'anywhere' }}>
                   Chatting as {phone} · Automated Updates Active
                 </div>
               </div>
@@ -262,13 +263,13 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
           </div>
 
           {/* Quick Reply Chips */}
-          <div style={{ display: 'flex', gap: 6, padding: '8px 16px 0', overflowX: 'auto', background: 'rgba(255,255,255,0.68)' }}>
+          <div style={{ display: 'flex', gap: 6, padding: '8px 16px 0', overflowX: 'auto', maxWidth: '100%', minWidth: 0, background: 'rgba(255,255,255,0.68)' }}>
             {QUICK_REPLIES.map((qr) => (
               <button
                 key={qr}
                 type="button"
                 className="btn btn-glass btn-sm"
-                style={{ padding: '5px 12px', fontSize: 12 }}
+                style={{ padding: '5px 12px', fontSize: 12, flexShrink: 0, minHeight: 34 }}
                 onClick={() => handleSend(qr)}
                 disabled={sending}
               >
@@ -280,7 +281,7 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
           <div className="wa-input-bar">
             <input
               className="glass-input"
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
               placeholder="Type a WhatsApp message (e.g. Hi, 1, 2, 3, 7)..."
               value={input}
               onChange={(e) => setInput(e.target.value)}

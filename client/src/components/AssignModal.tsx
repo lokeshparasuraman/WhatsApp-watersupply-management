@@ -71,7 +71,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 18 }}>
+        <div className="modal-two-col" style={{ marginBottom: 18 }}>
           {STRATEGIES.map((s) => {
             const Icon = s.icon;
             const active = method === s.id;

@@ -124,7 +124,7 @@ export function AlertsPanel({ onNotify, onAlertsChanged }: AlertsPanelProps) {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
                   <input
                     className="glass-input"
-                    style={{ flex: '1 1 260px' }}
+                    style={{ flex: '1 1 220px', minWidth: 0, width: '100%' }}
                     placeholder="Type a reply to send directly into customer's WhatsApp..."
                     value={replyDrafts[alert.id] || ''}
                     onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [alert.id]: e.target.value }))}

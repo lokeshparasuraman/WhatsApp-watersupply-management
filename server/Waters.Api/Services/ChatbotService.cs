@@ -1,0 +1,765 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Waters.Api.Data;
+using Waters.Api.Models;
+
+namespace Waters.Api.Services;
+
+public sealed class ChatbotDraft
+{
+    [JsonPropertyName("orderType")] public string? OrderType { get; set; }
+    [JsonPropertyName("isSubscription")] public bool? IsSubscription { get; set; }
+    [JsonPropertyName("frequency")] public string? Frequency { get; set; }
+    [JsonPropertyName("customerName")] public string? CustomerName { get; set; }
+    [JsonPropertyName("contactPhone")] public string? ContactPhone { get; set; }
+    [JsonPropertyName("festivalName")] public string? FestivalName { get; set; }
+    [JsonPropertyName("peopleCount")] public int? PeopleCount { get; set; }
+    [JsonPropertyName("canSize")] public string? CanSize { get; set; }
+    [JsonPropertyName("canCount")] public int? CanCount { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("areaName")] public string? AreaName { get; set; }
+    [JsonPropertyName("pincode")] public string? Pincode { get; set; }
+    [JsonPropertyName("landmark")] public string? Landmark { get; set; }
+    [JsonPropertyName("preferredDate")] public string? PreferredDate { get; set; }
+    [JsonPropertyName("preferredTime")] public string? PreferredTime { get; set; }
+    [JsonPropertyName("paymentMode")] public string? PaymentMode { get; set; }
+}
+
+public sealed record ChatbotReply(string Reply, string State, string? CreatedOrderCode = null);
+
+public sealed partial class ChatbotService
+{
+    private static readonly IReadOnlyDictionary<string, string> CanSizes = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["1"] = "20L Can",
+        ["2"] = "10L Can",
+        ["3"] = "5L Jar",
+        ["4"] = "1L Case (12)",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> TimeSlots = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["1"] = "07:00 AM - 09:00 AM",
+        ["2"] = "09:00 AM - 11:00 AM",
+        ["3"] = "11:00 AM - 01:00 PM",
+        ["4"] = "02:00 PM - 04:00 PM",
+        ["5"] = "04:00 PM - 06:00 PM",
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> PaymentModes = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["1"] = "upi",
+        ["2"] = "cod",
+        ["3"] = "wallet",
+    };
+
+    private static readonly HashSet<string> ResetKeywords = new(StringComparer.Ordinal)
+    {
+        "hi", "hello", "hey", "menu", "start", "restart"
+    };
+
+    private readonly IWatersRepository _repo;
+    private readonly IWhatsAppService _whatsApp;
+
+    public ChatbotService(IWatersRepository repo, IWhatsAppService whatsApp)
+    {
+        _repo = repo;
+        _whatsApp = whatsApp;
+    }
+
+    public static string MainMenuText() =>
+        "Welcome to WATERS\n\n" +
+        "Reply with an option number:\n" +
+        "1. Home Order (Household Water Cans)\n" +
+        "2. Commercial Order (Office / Shop / Bulk)\n" +
+        "3. My Active Orders Right Now\n" +
+        "4. Send a Query / Alert to Support\n" +
+        "5. 1-Tap Repeat Last Order\n" +
+        "6. Start Recurring Subscription\n" +
+        "7. Cancel an Active Order\n\n" +
+        "Type \"Menu\" anytime to restart.";
+
+    public async Task<ChatbotReply> HandleIncomingMessageAsync(string from, string rawText)
+    {
+        var text = (rawText ?? string.Empty).Trim();
+        var lower = text.ToLowerInvariant();
+
+        await _whatsApp.LogInboundWhatsAppMessageAsync(from, text);
+
+        var (currentState, draft) = await GetSessionAsync(from);
+
+        // 1-Tap Repeat shortcut anywhere
+        if (lower is "repeat" or "reorder")
+        {
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            var repeatRes = await RepeatLastOrderAsync(from);
+            return new ChatbotReply(repeatRes.Reply, "AWAIT_MENU", repeatRes.CreatedOrderCode);
+        }
+
+        // Global reset commands
+        if (ResetKeywords.Contains(lower))
+        {
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            var menu = MainMenuText();
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = menu });
+            return new ChatbotReply(menu, "AWAIT_MENU");
+        }
+
+        if (currentState is "MENU" or "AWAIT_MENU")
+        {
+            return await HandleMenuSelectionAsync(from, text, lower, draft);
+        }
+
+        return currentState switch
+        {
+            "ASK_CANCEL_CODE" => await HandleCancelCodeAsync(from, text),
+            "ASK_SUB_FREQ" => await HandleSubFreqAsync(from, text, lower, draft),
+            "ASK_QUERY" => await HandleQueryAsync(from, text),
+            "ASK_NAME" => await HandleNameAsync(from, text, draft),
+            "ASK_CONTACT_PHONE" => await HandleContactPhoneAsync(from, text, lower, draft),
+            "ASK_FESTIVAL_NAME" => await HandleFestivalNameAsync(from, text, draft),
+            "ASK_PEOPLE_COUNT" => await HandlePeopleCountAsync(from, text, draft),
+            "ASK_CAN_SIZE" => await HandleCanSizeAsync(from, text, lower, draft),
+            "ASK_CAN_COUNT" => await HandleCanCountAsync(from, text, draft),
+            "ASK_ADDRESS" => await HandleAddressAsync(from, text, draft),
+            "ASK_AREA" => await HandleAreaAsync(from, text, draft),
+            "ASK_PINCODE" => await HandlePincodeAsync(from, text, draft),
+            "ASK_LANDMARK" => await HandleLandmarkAsync(from, text, draft),
+            "ASK_DATE" => await HandleDateAsync(from, text, lower, draft),
+            "ASK_TIME" => await HandleTimeAsync(from, text, draft),
+            "ASK_PAYMENT" => await HandlePaymentAsync(from, text, lower, draft),
+            _ => await SendFallbackMenuAsync(from),
+        };
+    }
+
+    private async Task<ChatbotReply> HandleMenuSelectionAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        if (text == "1" || lower.Contains("home") || lower.Contains("book"))
+        {
+            draft.OrderType = "home";
+            draft.IsSubscription = false;
+            await SaveSessionAsync(from, "ASK_NAME", draft);
+            const string reply = "Home Water Can Order\n\nPlease enter your Name:";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+            return new ChatbotReply(reply, "ASK_NAME");
+        }
+
+        if (text == "2" || lower.Contains("commercial") || lower.Contains("office") || lower.Contains("bulk"))
+        {
+            draft.OrderType = "commercial";
+            draft.IsSubscription = false;
+            await SaveSessionAsync(from, "ASK_NAME", draft);
+            const string reply = "Commercial Water Supply Order\n\nPlease enter the Contact / Manager Name:";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+            return new ChatbotReply(reply, "ASK_NAME");
+        }
+
+        if (text == "3" || lower.Contains("track") || lower.Contains("active") || lower.Contains("status"))
+        {
+            var orders = await _repo.GetActiveOrdersByWhatsappAsync(from, 5);
+            var cust = await _repo.GetCustomerByWhatsappAsync(from);
+            var ledgerLine = cust is not null
+                ? $"\n\nAccount Summary:\nCans Held: {cust.CansHeld} · Deposit: ₹{cust.DepositAmount} · Wallet: ₹{cust.WalletBalance}"
+                : string.Empty;
+
+            var body = orders.Count == 0
+                ? $"You have no active orders right now for {from}.\nReply \"1\" for Home Order or \"2\" for Commercial Order."
+                : "Your Active Orders Right Now:\n\n" +
+                  string.Join("\n\n", orders.Select(o =>
+                  {
+                      var label = OrderStatuses.Labels.TryGetValue(o.Status, out var l) ? l : o.Status;
+                      var eta = !string.IsNullOrWhiteSpace(o.EtaTime) ? $" · ETA {o.EtaTime}" : string.Empty;
+                      return $"{o.OrderCode} ({(o.OrderType == "commercial" ? "Commercial" : "Home")})\n" +
+                             $"Items: {o.CanCount} × {o.CanSize}\n" +
+                             $"Status: {label}{eta}\n" +
+                             $"Slot: {o.PreferredDate} · {o.PreferredTime}";
+                  })) +
+                  "\n\nTo cancel an active order, reply \"7\".";
+
+            var reply = body + ledgerLine;
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+            return new ChatbotReply(reply, "AWAIT_MENU");
+        }
+
+        if (text == "7" || lower.StartsWith("cancel", StringComparison.Ordinal))
+        {
+            var activeOrders = await _repo.GetActiveOrdersByWhatsappAsync(from, 5);
+            if (activeOrders.Count == 0)
+            {
+                const string noneReply = "You have no active orders to cancel right now.\nReply \"Menu\" for options.";
+                await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+                await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = noneReply });
+                return new ChatbotReply(noneReply, "AWAIT_MENU");
+            }
+
+            var match = OrderCodeRegex().Match(text);
+            if (match.Success)
+            {
+                var target = activeOrders.FirstOrDefault(o =>
+                    string.Equals(o.OrderCode, match.Value, StringComparison.OrdinalIgnoreCase));
+                if (target is not null)
+                {
+                    await _repo.CancelOrderAsync(target.Id, "Cancelled by customer in WhatsApp", DateTimeOffset.UtcNow);
+                    var reply = $"Order {target.OrderCode} ({target.CanCount} × {target.CanSize}) has been cancelled.\nReply \"Menu\" anytime.";
+                    await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+                    await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
+                    {
+                        To = from,
+                        Body = reply,
+                        MessageType = "status_update",
+                        OrderCode = target.OrderCode,
+                    });
+                    return new ChatbotReply(reply, "AWAIT_MENU");
+                }
+            }
+
+            await SaveSessionAsync(from, "ASK_CANCEL_CODE", new ChatbotDraft());
+            var listReply =
+                $"Select an Active Order to Cancel (reply with Order ID, e.g. {activeOrders[0].OrderCode}):\n\n" +
+                string.Join("\n", activeOrders.Select(o =>
+                {
+                    var label = OrderStatuses.Labels.TryGetValue(o.Status, out var l) ? l : o.Status;
+                    return $"• {o.OrderCode} — {o.CanCount} × {o.CanSize} ({label}, {o.PreferredDate})";
+                })) +
+                "\n\nOr reply \"Menu\" to keep your orders.";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = listReply });
+            return new ChatbotReply(listReply, "ASK_CANCEL_CODE");
+        }
+
+        if (text == "4" || lower.Contains("query") || lower.Contains("alert") || lower.Contains("help"))
+        {
+            await SaveSessionAsync(from, "ASK_QUERY", new ChatbotDraft());
+            const string reply = "Customer Support & Alerts\n\nType your question or issue (include Order ID if applicable). Our owner team will be alerted immediately.";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+            return new ChatbotReply(reply, "ASK_QUERY");
+        }
+
+        if (text == "5")
+        {
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            var res = await RepeatLastOrderAsync(from);
+            return new ChatbotReply(res.Reply, "AWAIT_MENU", res.CreatedOrderCode);
+        }
+
+        if (text == "6" || lower.Contains("sub"))
+        {
+            draft.OrderType = "home";
+            draft.IsSubscription = true;
+            await SaveSessionAsync(from, "ASK_SUB_FREQ", draft);
+            const string reply = "Recurring Water Subscription\n\nChoose Delivery Frequency:\n1. Daily\n2. Alternate Days\n3. Weekly";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+            return new ChatbotReply(reply, "ASK_SUB_FREQ");
+        }
+
+        return await SendFallbackMenuAsync(from);
+    }
+
+    private async Task<ChatbotReply> HandleCancelCodeAsync(string from, string text)
+    {
+        var code = text.ToUpperInvariant();
+        var order = await _repo.GetActiveOrderByWhatsappAndCodeAsync(from, code);
+        if (order is null)
+        {
+            var errReply = $"Could not find an active order with ID \"{text}\". Please enter a valid active Order ID (e.g. AQ-100001) or reply \"Menu\":";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_CANCEL_CODE");
+        }
+
+        await _repo.CancelOrderAsync(order.Id, "Cancelled by customer in WhatsApp", DateTimeOffset.UtcNow);
+        await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+
+        var reply =
+            $"Order Cancelled — {order.OrderCode}\n" +
+            $"Your order ({order.CanCount} × {order.CanSize}) has been cancelled.\n" +
+            $"Reply \"Menu\" anytime to place a new order.";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
+        {
+            To = from,
+            Body = reply,
+            MessageType = "status_update",
+            OrderCode = order.OrderCode,
+        });
+        return new ChatbotReply(reply, "AWAIT_MENU");
+    }
+
+    private async Task<ChatbotReply> HandleSubFreqAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        string? chosen = text switch
+        {
+            "1" => "daily",
+            "2" => "alternate",
+            "3" => "weekly",
+            _ => lower is "daily" or "alternate" or "weekly" ? lower : null,
+        };
+
+        if (chosen is null)
+        {
+            const string errReply = "Reply 1 (Daily), 2 (Alternate Days), or 3 (Weekly):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_SUB_FREQ");
+        }
+
+        draft.Frequency = chosen;
+        await SaveSessionAsync(from, "ASK_NAME", draft);
+        var reply = $"Frequency set to {chosen.ToUpperInvariant()}.\n\nPlease enter your Name:";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_NAME");
+    }
+
+    private async Task<ChatbotReply> HandleQueryAsync(string from, string text)
+    {
+        var orderMatch = OrderCodeRegex().Match(text);
+        var lastOrder = await _repo.GetLastOrderByWhatsappAsync(from);
+
+        await _repo.CreateAlertAsync(new CustomerAlertRecord
+        {
+            WhatsappNumber = from,
+            CustomerName = lastOrder?.CustomerName ?? "WhatsApp Customer",
+            OrderCode = orderMatch.Success ? orderMatch.Value.ToUpperInvariant() : lastOrder?.OrderCode,
+            Message = text,
+        });
+
+        await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+        const string reply =
+            "Alert Received!\n\n" +
+            "Your query has been sent to Waters Owner Dashboard. We will reply right here shortly.\n\n" +
+            "Reply \"Menu\" anytime.";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "AWAIT_MENU");
+    }
+
+    private async Task<ChatbotReply> HandleNameAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.CustomerName = text;
+        await SaveSessionAsync(from, "ASK_CONTACT_PHONE", draft);
+        var reply = $"Thanks, {draft.CustomerName}!\n\nEnter Contact Phone Number for delivery (or reply \"same\" to use {from}):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_CONTACT_PHONE");
+    }
+
+    private async Task<ChatbotReply> HandleContactPhoneAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        draft.ContactPhone = lower == "same" ? from : text;
+
+        if (draft.OrderType == "commercial")
+        {
+            await SaveSessionAsync(from, "ASK_FESTIVAL_NAME", draft);
+            const string commercialReply = "What is the Business / Office / Commercial Site Name? (e.g. Tech Park, Hotel, Shop, Hospital):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = commercialReply });
+            return new ChatbotReply(commercialReply, "ASK_FESTIVAL_NAME");
+        }
+
+        await SaveSessionAsync(from, "ASK_CAN_SIZE", draft);
+        const string reply = "Choose Can Size:\n1. 20L Can (₹45)\n2. 10L Can (₹30)\n3. 5L Jar (₹25)\n4. 1L Case x12 (₹120)";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_CAN_SIZE");
+    }
+
+    private async Task<ChatbotReply> HandleFestivalNameAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.FestivalName = text;
+        await SaveSessionAsync(from, "ASK_PEOPLE_COUNT", draft);
+        var reply = $"Approximately how many staff / people at \"{draft.FestivalName}\"? (e.g. 100):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_PEOPLE_COUNT");
+    }
+
+    private async Task<ChatbotReply> HandlePeopleCountAsync(string from, string text, ChatbotDraft draft)
+    {
+        var digits = GeoHelper.ExtractDigits(text);
+        if (!int.TryParse(digits, out var people) || people < 1)
+        {
+            const string errReply = "Please enter a valid number of people (e.g. 150):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_PEOPLE_COUNT");
+        }
+
+        draft.PeopleCount = people;
+        var suggestedCans = Math.Max(5, (int)Math.Ceiling(people / 8.0));
+        await SaveSessionAsync(from, "ASK_CAN_SIZE", draft);
+
+        var reply =
+            $"Noted: {people} guests (Recommended: ~{suggestedCans} × 20L cans).\n\n" +
+            "Choose Can Size:\n1. 20L Can (₹45)\n2. 10L Can (₹30)\n3. 5L Jar (₹25)\n4. 1L Case x12 (₹120)";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_CAN_SIZE");
+    }
+
+    private async Task<ChatbotReply> HandleCanSizeAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        if (!CanSizes.TryGetValue(text, out var chosen))
+        {
+            chosen = CanSizes.Values.FirstOrDefault(s => s.Contains(lower, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (chosen is null)
+        {
+            const string errReply = "Reply 1, 2, 3, or 4:\n1. 20L Can\n2. 10L Can\n3. 5L Jar\n4. 1L Case (12)";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_CAN_SIZE");
+        }
+
+        draft.CanSize = chosen;
+        await SaveSessionAsync(from, "ASK_CAN_COUNT", draft);
+        var hint = draft.PeopleCount.HasValue
+            ? $" (Suggested: {Math.Max(5, (int)Math.Ceiling(draft.PeopleCount.Value / 8.0))})"
+            : string.Empty;
+        var reply = $"How many {chosen}s do you need?{hint}";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_CAN_COUNT");
+    }
+
+    private async Task<ChatbotReply> HandleCanCountAsync(string from, string text, ChatbotDraft draft)
+    {
+        var digits = GeoHelper.ExtractDigits(text);
+        if (!int.TryParse(digits, out var count) || count < 1 || count > 5000)
+        {
+            const string errReply = "Please enter a valid number of cans (1 - 5000):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_CAN_COUNT");
+        }
+
+        draft.CanCount = count;
+        await SaveSessionAsync(from, "ASK_ADDRESS", draft);
+        var reply = draft.OrderType == "commercial"
+            ? "Please enter the Commercial / Business Delivery Address:"
+            : "Please enter your Home Delivery Address (House/Flat No, Street):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_ADDRESS");
+    }
+
+    private async Task<ChatbotReply> HandleAddressAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.Address = text;
+        await SaveSessionAsync(from, "ASK_AREA", draft);
+        const string reply = "Enter your Area / Locality Name (e.g. Indiranagar, Koramangala, Whitefield, Jayanagar):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_AREA");
+    }
+
+    private async Task<ChatbotReply> HandleAreaAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.AreaName = text;
+        await SaveSessionAsync(from, "ASK_PINCODE", draft);
+        const string reply = "Enter your 6-digit Pincode (e.g. 560038):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_PINCODE");
+    }
+
+    private async Task<ChatbotReply> HandlePincodeAsync(string from, string text, ChatbotDraft draft)
+    {
+        var pin = GeoHelper.ExtractDigits(text);
+        if (pin.Length is < 5 or > 6)
+        {
+            const string errReply = "Please enter a valid 6-digit Pincode (e.g. 560038):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_PINCODE");
+        }
+
+        draft.Pincode = pin;
+        await SaveSessionAsync(from, "ASK_LANDMARK", draft);
+        const string reply = "Enter a nearby Landmark (e.g. Near Metro Station, Opposite Park):";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_LANDMARK");
+    }
+
+    private async Task<ChatbotReply> HandleLandmarkAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.Landmark = text;
+        if (draft.IsSubscription == true)
+        {
+            draft.PreferredDate = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+            await SaveSessionAsync(from, "ASK_TIME", draft);
+            const string subReply =
+                "Choose Preferred Subscription Time Slot:\n" +
+                "1. 07:00 AM - 09:00 AM\n2. 09:00 AM - 11:00 AM\n3. 11:00 AM - 01:00 PM\n4. 02:00 PM - 04:00 PM\n5. 04:00 PM - 06:00 PM";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = subReply });
+            return new ChatbotReply(subReply, "ASK_TIME");
+        }
+
+        await SaveSessionAsync(from, "ASK_DATE", draft);
+        var today = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+        var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+        var reply = $"Preferred Delivery Date:\nReply \"today\" ({today}), \"tomorrow\" ({tomorrow}), or YYYY-MM-DD:";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_DATE");
+    }
+
+    private async Task<ChatbotReply> HandleDateAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        string prefDate;
+        if (lower == "today")
+            prefDate = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+        else if (lower == "tomorrow")
+            prefDate = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+        else if (IsoDateRegex().IsMatch(text))
+            prefDate = text;
+        else
+        {
+            const string errReply = "Please reply \"today\", \"tomorrow\", or a valid date like 2026-12-15:";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_DATE");
+        }
+
+        draft.PreferredDate = prefDate;
+        await SaveSessionAsync(from, "ASK_TIME", draft);
+        const string reply =
+            "Choose Preferred Delivery Time Slot:\n" +
+            "1. 07:00 AM - 09:00 AM\n2. 09:00 AM - 11:00 AM\n3. 11:00 AM - 01:00 PM\n4. 02:00 PM - 04:00 PM\n5. 04:00 PM - 06:00 PM";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_TIME");
+    }
+
+    private async Task<ChatbotReply> HandleTimeAsync(string from, string text, ChatbotDraft draft)
+    {
+        draft.PreferredTime = TimeSlots.TryGetValue(text, out var slot) ? slot : text;
+        await SaveSessionAsync(from, "ASK_PAYMENT", draft);
+        var total = PricingHelper.GetCanUnitPrice(draft.CanSize ?? "20L Can") * (draft.CanCount ?? 1);
+        var reply =
+            $"Total Amount: ₹{total}\n\n" +
+            "Select Payment Mode:\n" +
+            "1. UPI Payment Link\n" +
+            "2. Cash on Delivery (COD)\n" +
+            "3. Prepaid Wallet";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+        return new ChatbotReply(reply, "ASK_PAYMENT");
+    }
+
+    private async Task<ChatbotReply> HandlePaymentAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        var payMode = PaymentModes.TryGetValue(text, out var m)
+            ? m
+            : (lower is "upi" or "cod" or "wallet" ? lower : "cod");
+
+        draft.PaymentMode = payMode;
+        var now = DateTimeOffset.UtcNow;
+        var coords = GeoHelper.ResolveCoordinates(draft.AreaName ?? string.Empty, draft.Pincode ?? string.Empty);
+
+        await _repo.UpsertCustomerAsync(new CustomerUpsertInput
+        {
+            WhatsappNumber = from,
+            Name = draft.CustomerName ?? "Customer",
+            Address = draft.Address ?? string.Empty,
+            AreaName = draft.AreaName ?? string.Empty,
+            Pincode = draft.Pincode ?? string.Empty,
+            Landmark = draft.Landmark ?? string.Empty,
+            Lat = coords.Lat,
+            Lng = coords.Lng,
+            PreferredLang = "en",
+        });
+
+        if (draft.IsSubscription == true)
+        {
+            var nextDate = draft.PreferredDate ?? now.AddDays(1).ToString("yyyy-MM-dd");
+            var prefTime = draft.PreferredTime ?? "09:00 AM - 11:00 AM";
+            var canSize = draft.CanSize ?? "20L Can";
+            var canCount = draft.CanCount ?? 2;
+            var freq = draft.Frequency ?? "alternate";
+
+            await _repo.CreateSubscriptionAsync(new SubscriptionRecord
+            {
+                WhatsappNumber = from,
+                CustomerName = draft.CustomerName ?? "Customer",
+                CanSize = canSize,
+                CanCount = canCount,
+                Frequency = freq,
+                PreferredTime = prefTime,
+                Address = draft.Address ?? string.Empty,
+                AreaName = draft.AreaName ?? string.Empty,
+                Pincode = draft.Pincode ?? string.Empty,
+                Landmark = draft.Landmark ?? string.Empty,
+                PaymentMode = payMode,
+                Active = 1,
+                NextDeliveryDate = nextDate,
+            });
+
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            var subReply =
+                "Subscription Activated!\n\n" +
+                $"Plan: {canCount} × {canSize} ({freq.ToUpperInvariant()})\n" +
+                $"Next Delivery: {nextDate} · {prefTime}\n" +
+                $"Payment: {payMode.ToUpperInvariant()}\n\n" +
+                "Thank you for subscribing to Waters!";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
+            {
+                To = from,
+                Body = subReply,
+                MessageType = "status_update",
+            });
+            return new ChatbotReply(subReply, "AWAIT_MENU");
+        }
+
+        var size = draft.CanSize ?? "20L Can";
+        var count = draft.CanCount ?? 1;
+        var unitPrice = PricingHelper.GetCanUnitPrice(size);
+        var totalAmount = unitPrice * count;
+        var paymentStatus = payMode is "upi" or "wallet" ? "paid" : "pending";
+        var prefDate = draft.PreferredDate ?? now.ToString("yyyy-MM-dd");
+        var timeSlot = draft.PreferredTime ?? "09:00 AM - 11:00 AM";
+        var nowIso = now.ToString("O");
+
+        var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
+        {
+            OrderType = draft.OrderType ?? "home",
+            WhatsappNumber = from,
+            ContactPhone = draft.ContactPhone ?? from,
+            CustomerName = draft.CustomerName ?? "Customer",
+            CanSize = size,
+            CanCount = count,
+            FestivalName = draft.FestivalName,
+            PeopleCount = draft.PeopleCount,
+            Address = draft.Address ?? string.Empty,
+            AreaName = draft.AreaName ?? string.Empty,
+            Pincode = draft.Pincode ?? string.Empty,
+            Landmark = draft.Landmark ?? string.Empty,
+            Lat = coords.Lat,
+            Lng = coords.Lng,
+            PreferredDate = prefDate,
+            PreferredTime = timeSlot,
+            Status = OrderStatuses.OrderMade,
+            BookedAt = nowIso,
+            UpdatedAt = nowIso,
+            UnitPrice = unitPrice,
+            TotalAmount = totalAmount,
+            PaymentMode = payMode,
+            PaymentStatus = paymentStatus,
+        });
+
+        if (paymentStatus == "paid")
+        {
+            await _repo.InsertPaymentTransactionAsync(new PaymentTransactionRecord
+            {
+                OrderCode = orderCode,
+                WhatsappNumber = from,
+                CustomerName = draft.CustomerName ?? "Customer",
+                Amount = totalAmount,
+                PaymentMode = payMode,
+                TxType = "order_payment",
+                Status = "paid",
+            });
+        }
+
+        await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+
+        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        {
+            OrderCode = orderCode,
+            WhatsappNumber = from,
+            ContactPhone = draft.ContactPhone ?? from,
+            CustomerName = draft.CustomerName ?? "Customer",
+            CanSize = size,
+            CanCount = count,
+            Status = OrderStatuses.OrderMade,
+            PreferredDate = prefDate,
+            PreferredTime = timeSlot,
+            TotalAmount = totalAmount,
+            PaymentMode = payMode,
+            InvoiceNumber = PricingHelper.GenerateInvoiceNumber(orderCode),
+        });
+
+        return new ChatbotReply($"Order Confirmed — {orderCode}", "AWAIT_MENU", orderCode);
+    }
+
+    private async Task<ChatbotReply> SendFallbackMenuAsync(string from)
+    {
+        await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+        var menu = MainMenuText();
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = menu });
+        return new ChatbotReply(menu, "AWAIT_MENU");
+    }
+
+    private async Task<(string Reply, string? CreatedOrderCode)> RepeatLastOrderAsync(string from)
+    {
+        var last = await _repo.GetLastOrderByWhatsappAsync(from);
+        if (last is null)
+        {
+            var noPrev = $"No previous order found for {from}. Reply \"1\" to place your first order!";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = noPrev });
+            return (noPrev, null);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var tomorrow = now.AddDays(1).ToString("yyyy-MM-dd");
+        var unitPrice = PricingHelper.GetCanUnitPrice(last.CanSize);
+        var totalAmount = unitPrice * last.CanCount;
+        var payStatus = last.PaymentMode is "wallet" or "upi" ? "paid" : "pending";
+        var nowIso = now.ToString("O");
+
+        var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
+        {
+            OrderType = "home",
+            WhatsappNumber = from,
+            ContactPhone = string.IsNullOrEmpty(last.ContactPhone) ? from : last.ContactPhone,
+            CustomerName = string.IsNullOrEmpty(last.CustomerName) ? "Customer" : last.CustomerName,
+            CanSize = string.IsNullOrEmpty(last.CanSize) ? "20L Can" : last.CanSize,
+            CanCount = last.CanCount > 0 ? last.CanCount : 2,
+            Address = last.Address,
+            AreaName = last.AreaName,
+            Pincode = last.Pincode,
+            Landmark = last.Landmark,
+            Lat = last.Lat,
+            Lng = last.Lng,
+            PreferredDate = tomorrow,
+            PreferredTime = string.IsNullOrEmpty(last.PreferredTime) ? "09:00 AM - 11:00 AM" : last.PreferredTime,
+            Status = OrderStatuses.OrderMade,
+            BookedAt = nowIso,
+            UpdatedAt = nowIso,
+            UnitPrice = unitPrice,
+            TotalAmount = totalAmount,
+            PaymentMode = last.PaymentMode,
+            PaymentStatus = payStatus,
+        });
+
+        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        {
+            OrderCode = orderCode,
+            WhatsappNumber = from,
+            ContactPhone = string.IsNullOrEmpty(last.ContactPhone) ? from : last.ContactPhone,
+            CustomerName = string.IsNullOrEmpty(last.CustomerName) ? "Customer" : last.CustomerName,
+            CanSize = last.CanSize,
+            CanCount = last.CanCount,
+            Status = OrderStatuses.OrderMade,
+            PreferredDate = tomorrow,
+            PreferredTime = last.PreferredTime,
+            TotalAmount = totalAmount,
+            PaymentMode = last.PaymentMode,
+            InvoiceNumber = PricingHelper.GenerateInvoiceNumber(orderCode),
+        });
+
+        return ($"Repeat Order Confirmed — {orderCode}", orderCode);
+    }
+
+    private async Task<(string State, ChatbotDraft Draft)> GetSessionAsync(string whatsappNumber)
+    {
+        var row = await _repo.GetChatSessionAsync(whatsappNumber);
+        if (row is null)
+            return ("MENU", new ChatbotDraft());
+
+        try
+        {
+            var draft = JsonSerializer.Deserialize<ChatbotDraft>(row.DraftJson) ?? new ChatbotDraft();
+            return (row.State, draft);
+        }
+        catch
+        {
+            return ("MENU", new ChatbotDraft());
+        }
+    }
+
+    private Task SaveSessionAsync(string whatsappNumber, string state, ChatbotDraft draft)
+    {
+        return _repo.UpsertChatSessionAsync(
+            whatsappNumber,
+            state,
+            JsonSerializer.Serialize(draft),
+            DateTimeOffset.UtcNow);
+    }
+
+    [GeneratedRegex(@"AQ-\d+", RegexOptions.IgnoreCase)]
+    private static partial Regex OrderCodeRegex();
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")]
+    private static partial Regex IsoDateRegex();
+}

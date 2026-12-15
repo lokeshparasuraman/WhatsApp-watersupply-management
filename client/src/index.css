@@ -51,11 +51,17 @@ body {
   color: var(--text-primary);
   background-color: var(--bg-canvas);
   min-height: 100vh;
+  max-width: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+}
+
+#root {
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Ambient Apple-like Liquid Mesh Canvas */
@@ -106,6 +112,8 @@ a:focus-visible,
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass), var(--glass-specular);
   transition: transform 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-panel-strong {
@@ -114,6 +122,8 @@ a:focus-visible,
   -webkit-backdrop-filter: blur(32px) saturate(200%);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass), var(--glass-specular);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-card {
@@ -123,6 +133,9 @@ a:focus-visible,
   border-radius: var(--radius-lg);
   box-shadow: 0 8px 26px rgba(15, 35, 66, 0.055), inset 0 1px 1px rgba(255, 255, 255, 0.9);
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .glass-card:hover {
@@ -218,6 +231,8 @@ a:focus-visible,
   color: var(--text-primary);
   box-shadow: 0 2px 10px rgba(15, 35, 66, 0.045), inset 0 1px 1px rgba(255, 255, 255, 0.9);
   transition: background 0.2s ease, box-shadow 0.2s ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-input:focus,
@@ -248,6 +263,8 @@ a:focus-visible,
   font-size: 12px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .pill-order_made {
@@ -992,8 +1009,11 @@ a:focus-visible,
 /* Main Page Container */
 .page-container {
   max-width: 1320px;
+  width: 100%;
   margin: 0 auto;
   padding: 26px 20px 64px;
+  min-width: 0;
+  overflow-x: clip;
 }
 
 .hero-header {
@@ -1003,6 +1023,13 @@ a:focus-visible,
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hero-header > div {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .hero-title {
@@ -1022,9 +1049,10 @@ a:focus-visible,
 /* KPI Grid */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
   gap: 14px;
   margin-bottom: 22px;
+  min-width: 0;
 }
 
 .kpi-card {
@@ -1032,6 +1060,7 @@ a:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .kpi-label {
@@ -1063,6 +1092,8 @@ a:focus-visible,
 .toolbar-search {
   position: relative;
   flex: 1 1 240px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .toolbar-search input {
@@ -1083,6 +1114,8 @@ a:focus-visible,
 .table-wrap {
   overflow-x: auto;
   padding: 8px 12px 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .glass-table {
@@ -1150,9 +1183,15 @@ a:focus-visible,
 /* WhatsApp Chat Simulator */
 .wa-layout {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+  min-width: 0;
+}
+
+.wa-layout > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wa-phone-shell {
@@ -1160,34 +1199,42 @@ a:focus-visible,
   flex-direction: column;
   height: 640px;
   overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .wa-header {
   padding: 16px 20px;
   background: rgba(255, 255, 255, 0.72);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
 }
 
 .wa-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   background: linear-gradient(180deg, rgba(224, 242, 254, 0.35) 0%, rgba(236, 253, 245, 0.35) 100%);
+  min-width: 0;
 }
 
 .wa-bubble {
-  max-width: 78%;
+  max-width: min(78%, 100%);
   padding: 12px 16px;
   border-radius: 20px;
   font-size: 13.5px;
   line-height: 1.5;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   box-shadow: 0 4px 14px rgba(15, 35, 66, 0.05);
 }
 
@@ -1261,8 +1308,15 @@ a:focus-visible,
 /* Delivery Boy Cards Grid */
 .delivery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.delivery-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Toast */
@@ -1287,10 +1341,15 @@ a:focus-visible,
 /* Responsive Table -> Mobile Cards Switch */
 .desktop-table-only {
   display: block;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mobile-cards-only {
   display: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mobile-card-list {
@@ -1298,6 +1357,9 @@ a:focus-visible,
   flex-direction: column;
   gap: 12px;
   padding: 6px 2px 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mobile-order-card {
@@ -1310,6 +1372,11 @@ a:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Responsive Hero Action Bar & Mobile Card Action Grid */
@@ -1342,27 +1409,64 @@ a:focus-visible,
 
 .modal-two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+.modal-two-one-col {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.modal-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.modal-two-one-one-col {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.forecast-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.forecast-two-col > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (max-width: 680px) {
   /* Apple HIG 44px+ comfortable thumb touch targets across ALL pages */
   .btn {
     min-height: 44px;
-    padding: 11px 18px;
-    font-size: 14.5px;
+    padding: 10px 14px;
+    font-size: 14px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    min-width: 0;
+    max-width: 100%;
   }
   .btn-sm {
-    min-height: 42px;
-    padding: 10px 14px;
-    font-size: 13.5px;
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 13px;
   }
   .glass-input,
   .glass-select {
     min-height: 44px;
-    padding: 11px 16px;
+    padding: 10px 14px;
     font-size: 15px;
+    min-width: 0;
+    max-width: 100%;
   }
   .apple-mobile-toggle {
     width: 40px;
@@ -1406,7 +1510,7 @@ a:focus-visible,
   .delivery-controls-bar {
     width: 100%;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .delivery-controls-bar input[type='date'] {
@@ -1420,14 +1524,37 @@ a:focus-visible,
   .mobile-pagination-btns {
     width: 100%;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
   .mobile-pagination-btns .btn {
     width: 100%;
   }
-  .modal-two-col {
-    grid-template-columns: 1fr;
+  .modal-two-col,
+  .modal-two-one-col,
+  .modal-three-col,
+  .modal-two-one-one-col {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: 16px;
+    max-width: calc(100vw - 24px);
+    justify-content: center;
+  }
+  .wa-header {
+    padding: 12px 14px;
+  }
+  .wa-messages {
+    padding: 14px 12px;
+  }
+  .wa-bubble {
+    max-width: 88%;
+  }
+  .wa-input-bar {
+    padding: 10px 12px;
     gap: 8px;
   }
 }
@@ -1435,7 +1562,7 @@ a:focus-visible,
 /* Responsive Breakpoints (Apple.com-style graceful adaptation) */
 @media (max-width: 960px) {
   .wa-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1445,6 +1572,10 @@ a:focus-visible,
   }
   .mobile-cards-only {
     display: block;
+  }
+  .table-wrap {
+    overflow-x: hidden;
+    padding: 10px;
   }
 }
 
@@ -1489,7 +1620,7 @@ a:focus-visible,
   .toolbar {
     padding: 14px;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .toolbar .toolbar-search {
@@ -1498,14 +1629,30 @@ a:focus-visible,
   .toolbar .glass-select,
   .toolbar .btn {
     width: 100%;
+    min-width: 0;
   }
   .delivery-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .wa-phone-shell {
     height: 540px;
   }
   .modal-content {
     padding: 20px 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .apple-globalnav {
+    padding: 0 14px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mobile-order-card {
+    padding: 14px 12px;
   }
 }

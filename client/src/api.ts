@@ -283,7 +283,7 @@ export const api = {
     );
   },
 
-  // --- Shakthi Waters Proposal Modules ---
+  // --- Waters Business Modules ---
   getCustomers(search = '') {
     const qs = search ? `?search=${encodeURIComponent(search)}` : '';
     return request<{

@@ -92,7 +92,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="modal-two-col">
             <input
               className="glass-input"
               required
@@ -110,7 +110,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
           </div>
 
           {orderType === 'commercial' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10 }}>
+            <div className="modal-two-one-col">
               <input
                 className="glass-input"
                 required
@@ -129,7 +129,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10 }}>
+          <div className="modal-two-one-one-col">
             <select className="glass-select" value={canSize} onChange={(e) => setCanSize(e.target.value)}>
               <option value="20L Can">20L Can (₹45)</option>
               <option value="10L Can">10L Can (₹30)</option>
@@ -161,7 +161,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             onChange={(e) => setAddress(e.target.value)}
           />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+          <div className="modal-three-col">
             <input
               className="glass-input"
               required
@@ -184,7 +184,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div className="modal-two-col">
             <input
               className="glass-input"
               type="date"

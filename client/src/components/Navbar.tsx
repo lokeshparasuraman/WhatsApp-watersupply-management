@@ -272,7 +272,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
             <span className="apple-brand-icon">
               <Droplets size={15} />
             </span>
-            <span>Shakthi Waters</span>
+            <span>Waters</span>
           </button>
 
           <div className="apple-nav-items" role="menubar">
