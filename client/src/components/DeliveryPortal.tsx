@@ -7,14 +7,6 @@ import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
 
 const TOKEN_STORAGE_KEY = 'waters_delivery_token';
 
-const DEMO_PARTNERS = [
-  { name: 'Arjun Kumar', phone: '+919845011101' },
-  { name: 'Karthik Reddy', phone: '+919845011102' },
-  { name: 'Suresh Gowda', phone: '+919845011103' },
-  { name: 'Manoj Nair', phone: '+919845011104' },
-  { name: 'Deepak Sharma', phone: '+919845011105' },
-];
-
 interface DriverNavItem {
   id: DeliveryFilterTab;
   label: string;
@@ -61,10 +53,9 @@ export function DeliveryPortal() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState('+919845011101');
+  const [phone, setPhone] = useState('');
   const [agentPreviewName, setAgentPreviewName] = useState('');
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [resendTimer, setResendTimer] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +96,6 @@ export function DeliveryPortal() {
       const res = await api.requestAgentOtp(phone);
       setPhone(res.phone);
       setAgentPreviewName(res.agentName);
-      setDevOtpHint(res.devOtp || null);
       setOtpDigits(['', '', '', '', '', '']);
       setStep('otp');
       setResendTimer(30);
@@ -179,7 +169,6 @@ export function DeliveryPortal() {
     setHoveredNav(null);
     setStep('phone');
     setOtpDigits(['', '', '', '', '', '']);
-    setDevOtpHint(null);
   };
 
   if (checkingSession) {
@@ -450,43 +439,9 @@ export function DeliveryPortal() {
               <KeyRound size={16} />
               {busy ? 'Sending OTP...' : 'Send OTP'}
             </button>
-
-            <div style={{ marginTop: 10 }}>
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'center', marginBottom: 8 }}>
-                Quick-fill registered delivery partner (Demo):
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
-                {DEMO_PARTNERS.map((p) => (
-                  <button
-                    key={p.phone}
-                    type="button"
-                    className="btn btn-glass btn-sm"
-                    style={{ fontSize: 12, padding: '5px 11px' }}
-                    onClick={() => setPhone(p.phone)}
-                  >
-                    {p.name.split(' ')[0]}
-                  </button>
-                ))}
-              </div>
-            </div>
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {devOtpHint && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 14,
-                  background: 'rgba(0, 113, 227, 0.1)',
-                  color: '#005bb5',
-                  fontSize: 13,
-                  textAlign: 'center',
-                }}
-              >
-                Sandbox WhatsApp OTP: <strong style={{ letterSpacing: '0.14em', fontSize: 15 }}>{devOtpHint}</strong>
-              </div>
-            )}
-
             <div className="otp-grid">
               {otpDigits.map((digit, idx) => (
                 <input

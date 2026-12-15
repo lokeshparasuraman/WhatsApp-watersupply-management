@@ -1180,7 +1180,7 @@ a:focus-visible,
   overflow-y: auto;
 }
 
-/* WhatsApp Chat Simulator */
+/* Live WhatsApp Inbox */
 .wa-layout {
   display: grid;
   grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);

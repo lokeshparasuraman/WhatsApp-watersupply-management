@@ -13,12 +13,18 @@ public sealed class OrdersController : ControllerBase
     private readonly IWatersRepository _repo;
     private readonly AssignmentService _assignment;
     private readonly IWhatsAppService _whatsApp;
+    private readonly IRealtimeNotifier _realtime;
 
-    public OrdersController(IWatersRepository repo, AssignmentService assignment, IWhatsAppService whatsApp)
+    public OrdersController(
+        IWatersRepository repo,
+        AssignmentService assignment,
+        IWhatsAppService whatsApp,
+        IRealtimeNotifier realtime)
     {
         _repo = repo;
         _assignment = assignment;
         _whatsApp = whatsApp;
+        _realtime = realtime;
     }
 
     [HttpGet]
@@ -174,6 +180,8 @@ public sealed class OrdersController : ControllerBase
             InvoiceNumber = invoiceNumber,
         });
 
+        await _realtime.NotifyOrderChangedAsync("created", id, orderCode, OrderStatuses.OrderMade);
+
         return StatusCode(201, new
         {
             id,
@@ -226,6 +234,8 @@ public sealed class OrdersController : ControllerBase
         if (result is null)
             return NotFound(new { error = "Agent or orders not found." });
 
+        await _realtime.NotifyOrderChangedAsync("cluster_assigned", agentId: result.Value.AgentId);
+
         return Ok(new
         {
             assignedCount = result.Value.AssignedCount,
@@ -243,6 +253,7 @@ public sealed class OrdersController : ControllerBase
 
         var limit = Math.Min(5000, Math.Max(1, body?.Limit ?? 500));
         var assignedCount = await _assignment.BulkAutoAssignUnassignedAsync(method, limit);
+        await _realtime.NotifyOrderChangedAsync("bulk_assigned");
         return Ok(new { assignedCount, method });
     }
 
@@ -300,6 +311,7 @@ public sealed class OrdersController : ControllerBase
 
         await _repo.UpdateOrderAsync(existing);
         var updated = await _repo.GetOrderByIdAsync(id);
+        await _realtime.NotifyOrderChangedAsync("updated", id, existing.OrderCode, existing.Status, existing.AssignedAgentId);
         return Ok(new { data = updated });
     }
 
@@ -330,6 +342,9 @@ public sealed class OrdersController : ControllerBase
             FailureReason = reason,
         });
 
+        await _repo.LogAuditAsync("owner", "order_cancelled", "order", order.OrderCode, reason, HttpContext.Connection.RemoteIpAddress?.ToString());
+        await _realtime.NotifyOrderChangedAsync("cancelled", id, order.OrderCode, OrderStatuses.Cancelled, order.AssignedAgentId);
+
         return Ok(new { id, order_code = order.OrderCode, status = OrderStatuses.Cancelled, whatsappNotified = true });
     }
 
@@ -338,6 +353,8 @@ public sealed class OrdersController : ControllerBase
     {
         var normalized = scope == "cancelled" ? "cancelled" : "all";
         var deletedCount = await _repo.DeleteOrdersAsync(normalized);
+        await _repo.LogAuditAsync("owner", "orders_bulk_deleted", "order", normalized, $"Deleted {deletedCount} orders", HttpContext.Connection.RemoteIpAddress?.ToString());
+        await _realtime.NotifyOrderChangedAsync("bulk_deleted");
         return Ok(new { deleted = true, scope = normalized, deletedCount });
     }
 
@@ -349,6 +366,8 @@ public sealed class OrdersController : ControllerBase
             return NotFound(new { error = "Order not found." });
 
         await _repo.DeleteOrderAsync(id);
+        await _repo.LogAuditAsync("owner", "order_deleted", "order", existing.OrderCode, null, HttpContext.Connection.RemoteIpAddress?.ToString());
+        await _realtime.NotifyOrderChangedAsync("deleted", id, existing.OrderCode, agentId: existing.AssignedAgentId);
         return Ok(new { deleted = true, id, order_code = existing.OrderCode });
     }
 
@@ -365,6 +384,8 @@ public sealed class OrdersController : ControllerBase
         var result = await _assignment.AssignOrderAsync(id, method, body?.AgentId);
         if (result is null)
             return NotFound(new { error = "Order or delivery agent not found." });
+
+        await _realtime.NotifyOrderChangedAsync("assigned", result.OrderId, agentId: result.AgentId);
 
         return Ok(new
         {
@@ -458,6 +479,8 @@ public sealed class OrdersController : ControllerBase
             FailureReason = failureReason,
         });
 
+        await _realtime.NotifyOrderChangedAsync("status_updated", id, order.OrderCode, status, order.AssignedAgentId);
+
         return Ok(new
         {
             id,
@@ -466,13 +489,5 @@ public sealed class OrdersController : ControllerBase
             whatsappNotified = true,
             updatedAt = now.ToString("O"),
         });
-    }
-
-    [HttpPost("benchmark/seed")]
-    public async Task<IActionResult> BenchmarkSeed([FromBody] BenchmarkSeedRequest? body)
-    {
-        var count = Math.Min(100000, Math.Max(100, body?.Count ?? 25000));
-        var result = await _repo.BulkSeedOrdersAsync(count);
-        return Ok(result);
     }
 }

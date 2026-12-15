@@ -1,8 +1,10 @@
+using Npgsql;
+
 namespace Waters.Api.Data;
 
 /// <summary>
 /// Loads environment variables from server/.env and workspace root .env (without overriding existing OS env vars)
-/// and resolves PostgreSQL connection strings.
+/// and resolves hardened PostgreSQL connection strings.
 /// </summary>
 public static class EnvLoader
 {
@@ -55,7 +57,31 @@ public static class EnvLoader
                   ?? configuration.GetConnectionString("DefaultConnection")
                   ?? "Host=localhost;Port=5432;Database=waters;Username=postgres;Password=postgres";
 
-        return NormalizePostgresConnectionString(raw);
+        var normalized = NormalizePostgresConnectionString(raw);
+        var builder = new NpgsqlConnectionStringBuilder(normalized)
+        {
+            Pooling = true,
+            MinPoolSize = Math.Max(0, GetIntEnv("DB_MIN_POOL_SIZE", 2)),
+            MaxPoolSize = Math.Max(5, GetIntEnv("DB_MAX_POOL_SIZE", 50)),
+            Timeout = Math.Max(5, GetIntEnv("DB_CONNECT_TIMEOUT", 15)),
+            CommandTimeout = Math.Max(10, GetIntEnv("DB_COMMAND_TIMEOUT", 30)),
+            IncludeErrorDetail = false,
+            ApplicationName = "Waters.Api",
+        };
+
+        var sslEnv = Environment.GetEnvironmentVariable("DATABASE_SSL_MODE")?.Trim();
+        if (!string.IsNullOrEmpty(sslEnv) && Enum.TryParse<SslMode>(sslEnv, ignoreCase: true, out var sslMode))
+        {
+            builder.SslMode = sslMode;
+        }
+        else if (!IsLoopbackHost(builder.Host))
+        {
+            // Enforce TLS for remote PostgreSQL hosts by default.
+            if (builder.SslMode == SslMode.Prefer || builder.SslMode == SslMode.Disable)
+                builder.SslMode = SslMode.Require;
+        }
+
+        return builder.ConnectionString;
     }
 
     public static string NormalizePostgresConnectionString(string raw)
@@ -74,6 +100,40 @@ public static class EnvLoader
         var database = uri.AbsolutePath.TrimStart('/');
         var port = uri.Port > 0 ? uri.Port : 5432;
 
-        return $"Host={uri.Host};Port={port};Database={database};Username={username};Password={password}";
+        var builder = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = port,
+            Database = database,
+            Username = username,
+            Password = password,
+        };
+
+        var query = uri.Query.TrimStart('?');
+        if (!string.IsNullOrEmpty(query))
+        {
+            foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var kv = part.Split('=', 2);
+                if (kv.Length != 2) continue;
+                var k = Uri.UnescapeDataString(kv[0]).Trim().ToLowerInvariant();
+                var v = Uri.UnescapeDataString(kv[1]).Trim();
+                if (k == "sslmode" && Enum.TryParse<SslMode>(v, ignoreCase: true, out var mode))
+                    builder.SslMode = mode;
+                else if (k == "channel_binding" && Enum.TryParse<ChannelBinding>(v, ignoreCase: true, out var cb))
+                    builder.ChannelBinding = cb;
+            }
+        }
+
+        return builder.ConnectionString;
     }
+
+    private static int GetIntEnv(string name, int fallback) =>
+        int.TryParse(Environment.GetEnvironmentVariable(name), out var v) ? v : fallback;
+
+    private static bool IsLoopbackHost(string? host) =>
+        string.IsNullOrWhiteSpace(host) ||
+        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+        host.Equals("::1", StringComparison.OrdinalIgnoreCase);
 }

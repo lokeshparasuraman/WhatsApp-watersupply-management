@@ -200,7 +200,9 @@ public sealed class PaymentTransactionRecord
 public sealed class AgentOtpRecord
 {
     public string Phone { get; set; } = string.Empty;
-    public string OtpCode { get; set; } = string.Empty;
+    public string OtpHash { get; set; } = string.Empty;
+    public int FailedAttempts { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

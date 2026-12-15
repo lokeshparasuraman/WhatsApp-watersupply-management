@@ -1,0 +1,110 @@
+using Microsoft.AspNetCore.SignalR;
+using Waters.Api.Hubs;
+
+namespace Waters.Api.Services;
+
+public interface IRealtimeNotifier
+{
+    Task NotifyOrderChangedAsync(string action, long? orderId = null, string? orderCode = null, string? status = null, long? agentId = null);
+    Task NotifyAlertChangedAsync(string action, long? alertId = null, string? status = null);
+    Task NotifyWhatsAppMessageAsync(string phone, string direction, string messageType, string? orderCode = null);
+    Task NotifyDataUpdatedAsync(string scope);
+}
+
+public sealed class RealtimeNotifier : IRealtimeNotifier
+{
+    private readonly IHubContext<WatersHub> _hub;
+    private readonly ILogger<RealtimeNotifier> _logger;
+
+    public RealtimeNotifier(IHubContext<WatersHub> hub, ILogger<RealtimeNotifier> logger)
+    {
+        _hub = hub;
+        _logger = logger;
+    }
+
+    public async Task NotifyOrderChangedAsync(string action, long? orderId = null, string? orderCode = null, string? status = null, long? agentId = null)
+    {
+        var payload = new
+        {
+            action,
+            orderId,
+            orderCode,
+            status,
+            agentId,
+            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+        };
+
+        try
+        {
+            await _hub.Clients.Group(WatersHub.DashboardGroup).SendAsync("OrderChanged", payload);
+            if (agentId is > 0)
+            {
+                await _hub.Clients.Group($"agent:{agentId.Value}").SendAsync("OrderChanged", payload);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Realtime OrderChanged broadcast failed.");
+        }
+    }
+
+    public async Task NotifyAlertChangedAsync(string action, long? alertId = null, string? status = null)
+    {
+        var payload = new
+        {
+            action,
+            alertId,
+            status,
+            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+        };
+
+        try
+        {
+            await _hub.Clients.Group(WatersHub.DashboardGroup).SendAsync("AlertChanged", payload);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Realtime AlertChanged broadcast failed.");
+        }
+    }
+
+    public async Task NotifyWhatsAppMessageAsync(string phone, string direction, string messageType, string? orderCode = null)
+    {
+        var payload = new
+        {
+            phone,
+            direction,
+            messageType,
+            orderCode,
+            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+        };
+
+        try
+        {
+            await _hub.Clients.Group(WatersHub.DashboardGroup).SendAsync("WhatsAppMessageReceived", payload);
+            await _hub.Clients.Group($"wa:{phone}").SendAsync("WhatsAppMessageReceived", payload);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Realtime WhatsAppMessageReceived broadcast failed.");
+        }
+    }
+
+    public async Task NotifyDataUpdatedAsync(string scope)
+    {
+        var payload = new
+        {
+            scope,
+            timestamp = DateTimeOffset.UtcNow.ToString("O"),
+        };
+
+        try
+        {
+            await _hub.Clients.Group(WatersHub.DashboardGroup).SendAsync("DataUpdated", payload);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Realtime DataUpdated broadcast failed.");
+        }
+    }
+}

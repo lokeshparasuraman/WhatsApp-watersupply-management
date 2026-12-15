@@ -64,17 +64,20 @@ public sealed class WhatsAppService : IWhatsAppService
     private readonly IWatersRepository _repo;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _config;
+    private readonly IRealtimeNotifier _realtime;
     private readonly ILogger<WhatsAppService> _logger;
 
     public WhatsAppService(
         IWatersRepository repo,
         IHttpClientFactory httpClientFactory,
         IConfiguration config,
+        IRealtimeNotifier realtime,
         ILogger<WhatsAppService> logger)
     {
         _repo = repo;
         _httpClientFactory = httpClientFactory;
         _config = config;
+        _realtime = realtime;
         _logger = logger;
     }
 
@@ -91,6 +94,8 @@ public sealed class WhatsAppService : IWhatsAppService
             OrderCode = opts.OrderCode,
             MetaMessageId = bhashRes.ResponseId,
         });
+
+        await _realtime.NotifyWhatsAppMessageAsync(opts.To, "outbound", opts.MessageType, opts.OrderCode);
 
         return (id, bhashRes.Ok);
     }
@@ -109,15 +114,18 @@ public sealed class WhatsAppService : IWhatsAppService
         });
     }
 
-    public Task<long> LogInboundWhatsAppMessageAsync(string from, string body)
+    public async Task<long> LogInboundWhatsAppMessageAsync(string from, string body)
     {
-        return _repo.InsertWhatsAppMessageAsync(new WhatsAppMessageRecord
+        var id = await _repo.InsertWhatsAppMessageAsync(new WhatsAppMessageRecord
         {
             WhatsappNumber = from,
             Direction = "inbound",
             Body = body,
             MessageType = "chat",
         });
+
+        await _realtime.NotifyWhatsAppMessageAsync(from, "inbound", "chat");
+        return id;
     }
 
     public async Task SendOrderStatusNotificationAsync(OrderNotificationContext order)

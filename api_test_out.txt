@@ -1,0 +1,11 @@
+info: Waters.Startup[0]
+      PostgreSQL schema verified and hardened successfully.
+Waters API (PostgreSQL + SignalR) listening on http://localhost:4000
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://localhost:4000
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Production
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: d:\Whatsapp_Water_Booking\server\Waters.Api

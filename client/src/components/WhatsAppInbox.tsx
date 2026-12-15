@@ -1,23 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageCircle, Package, RefreshCw, Send, Sparkles, XCircle } from 'lucide-react';
+import { MessageCircle, Package, RefreshCw, Send, XCircle } from 'lucide-react';
 import { api } from '../api';
+import { ensureRealtimeStarted, getRealtimeConnection, useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type Order, type WhatsAppMessage } from '../types';
 
-interface WhatsAppSimulatorProps {
+interface WhatsAppInboxProps {
   onNotify: (msg: string) => void;
   onOrderOrAlertCreated: () => void;
 }
 
-const PRESET_PHONES = [
-  { label: 'Priya Menon (Home)', phone: '+919900112233' },
-  { label: 'Ramesh Iyer (Commercial)', phone: '+919900223344' },
-  { label: 'New Customer', phone: '+919911223344' },
-];
+interface RecentPhone {
+  whatsapp_number: string;
+  last_at: string;
+}
 
-const QUICK_REPLIES = ['Menu', '1', '2', '3', '7', 'Repeat', '6', 'same', 'today'];
-
-export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppSimulatorProps) {
-  const [phone, setPhone] = useState('+919900112233');
+export function WhatsAppInbox({ onNotify, onOrderOrAlertCreated }: WhatsAppInboxProps) {
+  const [phone, setPhone] = useState('');
+  const [newPhoneInput, setNewPhoneInput] = useState('');
+  const [recentPhones, setRecentPhones] = useState<RecentPhone[]>([]);
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
   const [input, setInput] = useState('');
@@ -25,58 +25,97 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const loadMessagesAndOrders = useCallback(async () => {
+  const loadInbox = useCallback(async (selectedPhone?: string) => {
+    const target = selectedPhone ?? phone;
     try {
-      const [msgRes, ordRes] = await Promise.all([
-        api.getWhatsAppMessages(phone),
-        api.getOrders({ phone, activeOnly: true, limit: 10 }),
-      ]);
-      setMessages(msgRes.messages);
-      setActiveOrders(ordRes.data);
+      const msgRes = await api.getWhatsAppMessages(target);
+      setRecentPhones(msgRes.recentPhones || []);
+      const resolvedPhone = target || msgRes.phone || '';
+      if (!target && resolvedPhone) {
+        setPhone(resolvedPhone);
+      }
+      setMessages(msgRes.messages || []);
+
+      if (resolvedPhone) {
+        const ordRes = await api.getOrders({ phone: resolvedPhone, activeOnly: true, limit: 10 });
+        setActiveOrders(ordRes.data || []);
+      } else {
+        setActiveOrders([]);
+      }
     } catch {
       // ignore transient error
     }
   }, [phone]);
 
   useEffect(() => {
-    loadMessagesAndOrders();
-    const interval = setInterval(loadMessagesAndOrders, 3500);
-    return () => clearInterval(interval);
-  }, [loadMessagesAndOrders]);
+    void loadInbox();
+  }, [loadInbox]);
+
+  useEffect(() => {
+    if (!phone) return;
+    const conn = getRealtimeConnection();
+    void ensureRealtimeStarted().then(() => {
+      conn.invoke('JoinConversationChannel', phone).catch(() => {});
+    });
+    return () => {
+      conn.invoke('LeaveConversationChannel', phone).catch(() => {});
+    };
+  }, [phone]);
+
+  useRealtimeEvent<{ phone?: string }>('WhatsAppMessageReceived', (payload) => {
+    if (!payload?.phone || payload.phone === phone) {
+      void loadInbox();
+    } else {
+      void api.getWhatsAppMessages(phone).then((res) => setRecentPhones(res.recentPhones || [])).catch(() => {});
+    }
+  });
+
+  useRealtimeEvent('OrderChanged', () => {
+    if (phone) {
+      void api.getOrders({ phone, activeOnly: true, limit: 10 }).then((r) => setActiveOrders(r.data || [])).catch(() => {});
+    }
+  });
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
-  const handleSend = async (customText?: string) => {
-    const text = (customText ?? input).trim();
-    if (!text) return;
+  const handleSend = async () => {
+    const text = input.trim();
+    const recipient = (phone || newPhoneInput).trim();
+    if (!text || !recipient) return;
+
     setSending(true);
-    if (!customText) setInput('');
+    setInput('');
     try {
-      const res = await api.sendSimulatedWhatsApp(phone, text);
-      setMessages(res.messages);
-      if (res.createdOrderCode) {
-        onNotify(`WhatsApp Order ${res.createdOrderCode} created & synced to Owner Dashboard!`);
-        onOrderOrAlertCreated();
-      } else if (res.reply.includes('Alert Received')) {
-        onNotify('Customer query alert pushed to Owner Dashboard!');
-        onOrderOrAlertCreated();
-      }
-      await loadMessagesAndOrders();
+      const res = await api.sendWhatsAppMessage(recipient, text);
+      setPhone(res.to);
+      setMessages(res.messages || []);
+      onNotify(
+        res.deliveredLive
+          ? `Sent WhatsApp message to ${res.to}`
+          : `Message saved for ${res.to} (configure BhashSMS credentials for live delivery)`
+      );
+      await loadInbox(res.to);
     } catch (err) {
+      setInput(text);
       onNotify((err as Error).message);
     } finally {
       setSending(false);
     }
   };
 
+  const handleSelectPhone = (target: string) => {
+    setPhone(target);
+    void loadInbox(target);
+  };
+
   const handleCancelActiveOrder = async (order: Order) => {
     setCancellingId(order.id);
     try {
       await api.cancelOrder(order.id, 'Cancelled by customer');
-      onNotify(`Order ${order.order_code} cancelled — confirmation sent to WhatsApp!`);
-      await loadMessagesAndOrders();
+      onNotify(`Order ${order.order_code} cancelled — confirmation sent to WhatsApp.`);
+      await loadInbox();
       onOrderOrAlertCreated();
     } catch (err) {
       onNotify((err as Error).message);
@@ -89,62 +128,94 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
     <div>
       <div className="hero-header">
         <div>
-          <h1 className="hero-title">WhatsApp Customer Chatbot</h1>
+          <h1 className="hero-title">Live WhatsApp Inbox</h1>
           <p className="hero-subtitle">
-            Book Home or Commercial water can orders, view active orders right now, cancel anytime, and receive live WhatsApp status updates.
+            Real-time customer conversations, automated order status updates, and direct replies via BhashSMS WhatsApp Business API.
           </p>
         </div>
-        <button type="button" className="btn btn-glass btn-sm" onClick={loadMessagesAndOrders}>
+        <button type="button" className="btn btn-glass btn-sm" onClick={() => loadInbox()}>
           <RefreshCw size={14} />
           Sync Chat
         </button>
       </div>
 
       <div className="wa-layout">
-        {/* Left Sidebar: Customer Identity + Active Orders Right Now */}
+        {/* Left Sidebar: Recent Conversations + Active Orders */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, maxWidth: '100%' }}>
           <div className="glass-panel" style={{ padding: 20 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>Simulate Customer Phone</div>
-            <input
-              className="glass-input"
-              style={{ width: '100%', marginBottom: 12 }}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+919900112233"
-            />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {PRESET_PHONES.map((p) => (
-                <button
-                  key={p.phone}
-                  type="button"
-                  className="glass-card"
-                  style={{
-                    padding: '10px 14px',
-                    textAlign: 'left',
-                    background: phone === p.phone ? 'rgba(0, 113, 227, 0.12)' : undefined,
-                  }}
-                  onClick={() => setPhone(p.phone)}
-                >
-                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>{p.label}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{p.phone}</div>
-                </button>
-              ))}
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>Conversations</div>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+              <input
+                className="glass-input"
+                style={{ width: '100%', minWidth: 0 }}
+                value={newPhoneInput}
+                onChange={(e) => setNewPhoneInput(e.target.value)}
+                placeholder="+91XXXXXXXXXX"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newPhoneInput.trim()) {
+                    handleSelectPhone(newPhoneInput.trim());
+                    setNewPhoneInput('');
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-soft-blue btn-sm"
+                onClick={() => {
+                  if (!newPhoneInput.trim()) return;
+                  handleSelectPhone(newPhoneInput.trim());
+                  setNewPhoneInput('');
+                }}
+              >
+                Open
+              </button>
             </div>
+
+            {recentPhones.length === 0 ? (
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                No conversations yet. Inbound WhatsApp webhook messages will appear here live.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
+                {recentPhones.map((p) => (
+                  <button
+                    key={p.whatsapp_number}
+                    type="button"
+                    className="glass-card"
+                    style={{
+                      padding: '10px 14px',
+                      textAlign: 'left',
+                      background: phone === p.whatsapp_number ? 'rgba(0, 113, 227, 0.12)' : undefined,
+                    }}
+                    onClick={() => handleSelectPhone(p.whatsapp_number)}
+                  >
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>{p.whatsapp_number}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      {new Date(p.last_at).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* User's Active Orders Right Now (with Cancel button) */}
           <div className="glass-panel" style={{ padding: 20 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: 14.5 }}>
                 <Package size={16} color="#0071e3" />
-                Active Orders Right Now
+                Active Orders
               </span>
               <span className="pill pill-order_made">{activeOrders.length}</span>
             </div>
 
             {activeOrders.length === 0 ? (
               <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                No active orders right now for {phone}.
+                {phone ? `No active orders for ${phone}.` : 'Select a conversation to view active orders.'}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -177,22 +248,9 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
               </div>
             )}
           </div>
-
-          <div className="glass-panel" style={{ padding: 18 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
-              <Sparkles size={15} color="#0071e3" />
-              Quick Commands
-            </div>
-            <ul style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6, paddingLeft: 16 }}>
-              <li><strong>1</strong> — Book Home Water Cans</li>
-              <li><strong>2</strong> — Book Commercial Bulk Supply</li>
-              <li><strong>3</strong> — View Active Orders Right Now</li>
-              <li><strong>7</strong> — Cancel an Active Order in Chat</li>
-            </ul>
-          </div>
         </div>
 
-        {/* Right Panel: Liquid Glass WhatsApp Chat Window */}
+        {/* Right Panel: Live WhatsApp Thread */}
         <div className="glass-panel wa-phone-shell">
           <div className="wa-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
@@ -212,24 +270,23 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
                 <MessageCircle size={20} />
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>Waters Bot</div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{phone || 'WhatsApp Business Inbox'}</div>
                 <div style={{ fontSize: 12, color: '#15803d', fontWeight: 500, overflowWrap: 'anywhere' }}>
-                  Chatting as {phone} · Automated Updates Active
+                  Real-time SignalR sync active
                 </div>
               </div>
             </div>
-            <button type="button" className="btn btn-soft-blue btn-sm" onClick={() => handleSend('Menu')}>
-              Start Menu
-            </button>
           </div>
 
           <div className="wa-messages">
             {messages.length === 0 ? (
-              <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-secondary)', maxWidth: 320 }}>
+              <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-secondary)', maxWidth: 340 }}>
                 <MessageCircle size={32} style={{ opacity: 0.35, marginBottom: 10 }} />
-                <div style={{ fontWeight: 600, marginBottom: 6 }}>No messages yet for {phone}</div>
+                <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                  {phone ? `No messages yet for ${phone}` : 'No conversation selected'}
+                </div>
                 <div style={{ fontSize: 13 }}>
-                  Click <strong>Start Menu</strong> or type <strong>Hi</strong> below to book Home or Commercial water cans.
+                  Enter a customer phone number or select a conversation on the left to view live history and send a reply.
                 </div>
               </div>
             ) : (
@@ -262,34 +319,23 @@ export function WhatsAppSimulator({ onNotify, onOrderOrAlertCreated }: WhatsAppS
             <div ref={bottomRef} />
           </div>
 
-          {/* Quick Reply Chips */}
-          <div style={{ display: 'flex', gap: 6, padding: '8px 16px 0', overflowX: 'auto', maxWidth: '100%', minWidth: 0, background: 'rgba(255,255,255,0.68)' }}>
-            {QUICK_REPLIES.map((qr) => (
-              <button
-                key={qr}
-                type="button"
-                className="btn btn-glass btn-sm"
-                style={{ padding: '5px 12px', fontSize: 12, flexShrink: 0, minHeight: 34 }}
-                onClick={() => handleSend(qr)}
-                disabled={sending}
-              >
-                {qr}
-              </button>
-            ))}
-          </div>
-
           <div className="wa-input-bar">
             <input
               className="glass-input"
               style={{ flex: 1, minWidth: 0 }}
-              placeholder="Type a WhatsApp message (e.g. Hi, 1, 2, 3, 7)..."
+              placeholder={phone ? `Reply to ${phone}...` : 'Select a phone number first...'}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !sending) handleSend();
+                if (e.key === 'Enter' && !sending) void handleSend();
               }}
             />
-            <button type="button" className="btn btn-primary" disabled={sending || !input.trim()} onClick={() => handleSend()}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={sending || !input.trim() || (!phone && !newPhoneInput.trim())}
+              onClick={() => void handleSend()}
+            >
               <Send size={15} />
               Send
             </button>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Waters.Api.Data;
 using Waters.Api.Models;
+using Waters.Api.Security;
 using Waters.Api.Services;
 
 namespace Waters.Api.Controllers;
@@ -12,12 +13,18 @@ public sealed class WhatsAppController : ControllerBase
 {
     private readonly IWatersRepository _repo;
     private readonly ChatbotService _chatbot;
+    private readonly IWhatsAppService _whatsApp;
     private readonly ILogger<WhatsAppController> _logger;
 
-    public WhatsAppController(IWatersRepository repo, ChatbotService chatbot, ILogger<WhatsAppController> logger)
+    public WhatsAppController(
+        IWatersRepository repo,
+        ChatbotService chatbot,
+        IWhatsAppService whatsApp,
+        ILogger<WhatsAppController> logger)
     {
         _repo = repo;
         _chatbot = chatbot;
+        _whatsApp = whatsApp;
         _logger = logger;
     }
 
@@ -25,6 +32,20 @@ public sealed class WhatsAppController : ControllerBase
     [HttpPost("webhook")]
     public async Task<IActionResult> Webhook()
     {
+        var configuredSecret = Environment.GetEnvironmentVariable("BHASHSMS_WEBHOOK_SECRET")?.Trim();
+        if (!string.IsNullOrEmpty(configuredSecret))
+        {
+            var provided = Request.Headers["X-Webhook-Secret"].ToString();
+            if (string.IsNullOrEmpty(provided))
+                provided = Request.Query["secret"].ToString();
+
+            if (string.IsNullOrEmpty(provided) || !SecurityHelper.FixedTimeEquals(provided, configuredSecret))
+            {
+                _logger.LogWarning("Rejected unauthorized WhatsApp webhook request from {Ip}", HttpContext.Connection.RemoteIpAddress);
+                return Unauthorized(new { error = "Invalid webhook secret." });
+            }
+        }
+
         try
         {
             var (from, text) = await ExtractInboundPayloadAsync();
@@ -41,34 +62,48 @@ public sealed class WhatsAppController : ControllerBase
         }
     }
 
-    [HttpPost("simulate")]
-    public async Task<IActionResult> Simulate([FromBody] SimulateWhatsAppRequest? body)
+    [HttpPost("send")]
+    public async Task<IActionResult> Send([FromBody] SendWhatsAppMessageRequest? body)
     {
-        var from = string.IsNullOrWhiteSpace(body?.From) ? "+919900112233" : body.From.Trim();
+        var to = (body?.To ?? string.Empty).Trim();
         var text = (body?.Text ?? string.Empty).Trim();
 
-        if (string.IsNullOrEmpty(text))
-            return BadRequest(new { error = "Message text is required." });
+        if (string.IsNullOrEmpty(to) || string.IsNullOrEmpty(text))
+            return BadRequest(new { error = "Recipient phone number and message text are required." });
 
-        var result = await _chatbot.HandleIncomingMessageAsync(from, text);
-        var messages = await _repo.GetWhatsAppMessagesAsync(from, 60);
-
-        return Ok(new
+        var normalizedTo = GeoHelper.NormalizeIndianPhone(to);
+        var (id, deliveredLive) = await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
         {
-            reply = result.Reply,
-            state = result.State,
-            createdOrderCode = result.CreatedOrderCode,
-            messages,
+            To = normalizedTo,
+            Body = text,
+            MessageType = "chat",
         });
+
+        await _repo.LogAuditAsync(
+            actor: "owner",
+            action: "whatsapp_send",
+            entityType: "whatsapp_message",
+            entityId: id.ToString(),
+            details: $"To {normalizedTo} (live={deliveredLive})",
+            ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString());
+
+        var messages = await _repo.GetWhatsAppMessagesAsync(normalizedTo, 80);
+        return Ok(new { id, deliveredLive, to = normalizedTo, messages });
     }
 
     [HttpGet("messages")]
     public async Task<IActionResult> Messages([FromQuery] string? phone = null)
     {
-        var targetPhone = string.IsNullOrWhiteSpace(phone) ? "+919900112233" : phone.Trim();
-        var messages = await _repo.GetWhatsAppMessagesAsync(targetPhone, 80);
-        var recentPhones = await _repo.GetRecentWhatsAppPhonesAsync(15);
-        return Ok(new { messages, recentPhones });
+        var recentPhones = await _repo.GetRecentWhatsAppPhonesAsync(25);
+        var targetPhone = !string.IsNullOrWhiteSpace(phone)
+            ? GeoHelper.NormalizeIndianPhone(phone.Trim())
+            : (recentPhones.Count > 0 ? recentPhones[0].WhatsappNumber : string.Empty);
+
+        var messages = string.IsNullOrEmpty(targetPhone)
+            ? new List<WhatsAppMessageRecord>()
+            : await _repo.GetWhatsAppMessagesAsync(targetPhone, 80);
+
+        return Ok(new { phone = targetPhone, messages, recentPhones });
     }
 
     private async Task<(string? From, string? Text)> ExtractInboundPayloadAsync()
@@ -131,6 +166,9 @@ public sealed class WhatsAppController : ControllerBase
             return (null, null);
 
         var digits = GeoHelper.ExtractDigits(rawFrom);
+        if (string.IsNullOrEmpty(digits))
+            return (null, null);
+
         var normalizedFrom = digits.Length == 10 ? $"+91{digits}" : $"+{digits}";
         return (normalizedFrom, rawText.Trim());
     }

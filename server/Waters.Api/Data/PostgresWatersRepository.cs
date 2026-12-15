@@ -652,125 +652,6 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         };
     }
 
-    public async Task<BulkSeedResult> BulkSeedOrdersAsync(int count)
-    {
-        var sw = Stopwatch.StartNew();
-        await using var conn = await _dataSource.OpenConnectionAsync();
-
-        long nextNum;
-        await using (var maxCmd = new NpgsqlCommand("SELECT COALESCE(MAX(id), 0) FROM orders", conn))
-        {
-            nextNum = 100001 + Convert.ToInt64(await maxCmd.ExecuteScalarAsync() ?? 0);
-        }
-
-        string[] canSizes = { "20L Can", "10L Can", "5L Jar", "1L Case (12)" };
-        string[] statuses = { "order_made", "picked", "in_transit", "out_for_delivery", "delivered" };
-        string[] slots = { "07:00 AM - 09:00 AM", "09:00 AM - 11:00 AM", "11:00 AM - 01:00 PM", "02:00 PM - 04:00 PM", "04:00 PM - 06:00 PM" };
-        string[] names = { "Aarav", "Diya", "Rohan", "Kavya", "Siddharth", "Neha", "Aditya", "Pooja", "Nikhil", "Shreya" };
-        string[] commercials = { "Tech Park Office", "City Hospital", "Grand Hotel", "Textile Showroom", "College Hostel" };
-        string[] methods = { "pincode", "area", "distance", "manual" };
-        string[] payModes = { "upi", "cod", "wallet", "credit" };
-        var locations = GeoHelper.ServiceLocations;
-
-        var now = DateTimeOffset.UtcNow;
-
-        await using (var writer = await conn.BeginBinaryImportAsync("""
-            COPY orders (
-                order_code, order_type, whatsapp_number, contact_phone, customer_name,
-                can_size, can_count, festival_name, people_count,
-                address, area_name, pincode, landmark, lat, lng,
-                preferred_date, preferred_time, status, assigned_agent_id, assignment_method,
-                booked_at, updated_at, delivered_at,
-                unit_price, total_amount, payment_mode, payment_status, invoice_number
-            ) FROM STDIN (FORMAT BINARY)
-            """))
-        {
-            for (var i = 0; i < count; i++)
-            {
-                var loc = locations[i % locations.Count];
-                var isCommercial = i % 5 == 0;
-                var status = statuses[i % statuses.Length];
-                long? agentId = status == "order_made" && i % 3 == 0 ? null : (i % 5) + 1;
-                var bookedAt = now.AddSeconds(-45L * i);
-                var prefDate = bookedAt.AddDays(i % 3).ToString("yyyy-MM-dd");
-                var phoneSuffix = (10000000 + (i % 89999999)).ToString();
-                var phone = $"+9198{phoneSuffix[..8]}";
-                var size = canSizes[i % canSizes.Length];
-                var cnt = isCommercial ? 15 + (i % 45) : 1 + (i % 6);
-                var unitPrice = PricingHelper.GetCanUnitPrice(size);
-                var code = $"AQ-{nextNum++}";
-                var payMode = payModes[i % payModes.Length];
-                var payStatus = payMode is "upi" or "wallet" || status == "delivered" ? "paid" : "pending";
-
-                await writer.StartRowAsync();
-                await writer.WriteAsync(code, NpgsqlDbType.Text);
-                await writer.WriteAsync(isCommercial ? "commercial" : "home", NpgsqlDbType.Text);
-                await writer.WriteAsync(phone, NpgsqlDbType.Text);
-                await writer.WriteAsync(phone, NpgsqlDbType.Text);
-                await writer.WriteAsync($"{names[i % names.Length]} Customer {(i % 900) + 100}", NpgsqlDbType.Text);
-                await writer.WriteAsync(size, NpgsqlDbType.Text);
-                await writer.WriteAsync(cnt, NpgsqlDbType.Integer);
-                if (isCommercial)
-                    await writer.WriteAsync(commercials[i % commercials.Length], NpgsqlDbType.Text);
-                else
-                    await writer.WriteNullAsync();
-                if (isCommercial)
-                    await writer.WriteAsync(50 + (i % 250), NpgsqlDbType.Integer);
-                else
-                    await writer.WriteNullAsync();
-                await writer.WriteAsync($"#{(i % 400) + 1}, Main Road, {loc.Area}", NpgsqlDbType.Text);
-                await writer.WriteAsync(loc.Area, NpgsqlDbType.Text);
-                await writer.WriteAsync(loc.Pincode, NpgsqlDbType.Text);
-                await writer.WriteAsync($"Near {loc.Area} Park", NpgsqlDbType.Text);
-                await writer.WriteAsync(loc.Lat, NpgsqlDbType.Double);
-                await writer.WriteAsync(loc.Lng, NpgsqlDbType.Double);
-                await writer.WriteAsync(prefDate, NpgsqlDbType.Text);
-                await writer.WriteAsync(slots[i % slots.Length], NpgsqlDbType.Text);
-                await writer.WriteAsync(status, NpgsqlDbType.Text);
-                if (agentId.HasValue)
-                    await writer.WriteAsync(agentId.Value, NpgsqlDbType.Bigint);
-                else
-                    await writer.WriteNullAsync();
-                if (agentId.HasValue)
-                    await writer.WriteAsync(methods[i % methods.Length], NpgsqlDbType.Text);
-                else
-                    await writer.WriteNullAsync();
-                await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
-                await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
-                if (status == "delivered")
-                    await writer.WriteAsync(bookedAt, NpgsqlDbType.TimestampTz);
-                else
-                    await writer.WriteNullAsync();
-                await writer.WriteAsync(unitPrice, NpgsqlDbType.Double);
-                await writer.WriteAsync(unitPrice * cnt, NpgsqlDbType.Double);
-                await writer.WriteAsync(payMode, NpgsqlDbType.Text);
-                await writer.WriteAsync(payStatus, NpgsqlDbType.Text);
-                await writer.WriteAsync(PricingHelper.GenerateInvoiceNumber(code), NpgsqlDbType.Text);
-            }
-
-            await writer.CompleteAsync();
-        }
-
-        await using (var seqCmd = new NpgsqlCommand("SELECT setval('order_code_seq', @val, false)", conn))
-        {
-            seqCmd.Parameters.AddWithValue("val", nextNum);
-            await seqCmd.ExecuteNonQueryAsync();
-        }
-
-        long totalOrders;
-        await using (var countCmd = new NpgsqlCommand("SELECT COUNT(*) FROM orders", conn))
-        {
-            totalOrders = Convert.ToInt64(await countCmd.ExecuteScalarAsync() ?? 0);
-        }
-
-        return new BulkSeedResult
-        {
-            Inserted = count,
-            DurationMs = sw.ElapsedMilliseconds,
-            TotalOrders = totalOrders,
-        };
-    }
-
     // --- Agents & Auth ---
 
     public async Task<List<DeliveryAgentRecord>> GetAgentsWithStatsAsync(string date)
@@ -843,19 +724,21 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
     }
 
-    public async Task UpsertAgentOtpAsync(string phone, string otpCode, DateTimeOffset expiresAt, DateTimeOffset createdAt)
+    public async Task UpsertAgentOtpAsync(string phone, string otpHash, DateTimeOffset expiresAt, DateTimeOffset createdAt)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
         await using var cmd = new NpgsqlCommand("""
-            INSERT INTO agent_otps (phone, otp_code, expires_at, created_at)
-            VALUES (@phone, @otp, @exp, @created)
+            INSERT INTO agent_otps (phone, otp_hash, failed_attempts, locked_until, expires_at, created_at)
+            VALUES (@phone, @otpHash, 0, NULL, @exp, @created)
             ON CONFLICT (phone) DO UPDATE SET
-              otp_code = EXCLUDED.otp_code,
+              otp_hash = EXCLUDED.otp_hash,
+              failed_attempts = 0,
+              locked_until = NULL,
               expires_at = EXCLUDED.expires_at,
               created_at = EXCLUDED.created_at
             """, conn);
         cmd.Parameters.AddWithValue("phone", phone);
-        cmd.Parameters.AddWithValue("otp", otpCode);
+        cmd.Parameters.AddWithValue("otpHash", otpHash);
         cmd.Parameters.AddWithValue("exp", expiresAt);
         cmd.Parameters.AddWithValue("created", createdAt);
         await cmd.ExecuteNonQueryAsync();
@@ -864,17 +747,39 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
     public async Task<AgentOtpRecord?> GetAgentOtpAsync(string phone)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("SELECT phone, otp_code, expires_at, created_at FROM agent_otps WHERE phone = @phone", conn);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT phone, otp_hash, failed_attempts, locked_until, expires_at, created_at FROM agent_otps WHERE phone = @phone",
+            conn);
         cmd.Parameters.AddWithValue("phone", phone);
         await using var reader = await cmd.ExecuteReaderAsync();
         if (!await reader.ReadAsync()) return null;
         return new AgentOtpRecord
         {
             Phone = reader.GetString(0),
-            OtpCode = reader.GetString(1),
-            ExpiresAt = reader.GetFieldValue<DateTimeOffset>(2),
-            CreatedAt = reader.GetFieldValue<DateTimeOffset>(3),
+            OtpHash = reader.GetString(1),
+            FailedAttempts = reader.GetInt32(2),
+            LockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
+            ExpiresAt = reader.GetFieldValue<DateTimeOffset>(4),
+            CreatedAt = reader.GetFieldValue<DateTimeOffset>(5),
         };
+    }
+
+    public async Task RecordFailedOtpAttemptAsync(string phone, int maxAttempts, DateTimeOffset? lockUntil)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE agent_otps
+            SET failed_attempts = failed_attempts + 1,
+                locked_until = CASE
+                    WHEN failed_attempts + 1 >= @maxAttempts THEN @lockUntil
+                    ELSE locked_until
+                END
+            WHERE phone = @phone
+            """, conn);
+        cmd.Parameters.AddWithValue("phone", phone);
+        cmd.Parameters.AddWithValue("maxAttempts", maxAttempts);
+        cmd.Parameters.AddWithValue("lockUntil", (object?)lockUntil ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     public async Task DeleteAgentOtpAsync(string phone)
@@ -885,37 +790,74 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task CreateAgentSessionAsync(string token, long agentId, DateTimeOffset createdAt)
+    public async Task CreateAgentSessionAsync(string tokenHash, long agentId, DateTimeOffset createdAt, DateTimeOffset expiresAt)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
         await using var cmd = new NpgsqlCommand(
-            "INSERT INTO agent_sessions (token, agent_id, created_at) VALUES (@token, @agentId, @created)", conn);
-        cmd.Parameters.AddWithValue("token", token);
+            "INSERT INTO agent_sessions (token_hash, agent_id, created_at, expires_at) VALUES (@tokenHash, @agentId, @created, @expires)",
+            conn);
+        cmd.Parameters.AddWithValue("tokenHash", tokenHash);
         cmd.Parameters.AddWithValue("agentId", agentId);
         cmd.Parameters.AddWithValue("created", createdAt);
+        cmd.Parameters.AddWithValue("expires", expiresAt);
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task<DeliveryAgentRecord?> GetAgentBySessionTokenAsync(string token)
+    public async Task<DeliveryAgentRecord?> GetAgentBySessionTokenHashAsync(string tokenHash)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
         await using var cmd = new NpgsqlCommand("""
             SELECT a.id, a.name, a.phone, a.areas, a.pincodes, a.hub_lat, a.hub_lng, a.active, a.vehicle_info
             FROM agent_sessions s
             JOIN delivery_agents a ON a.id = s.agent_id
-            WHERE s.token = @token
+            WHERE s.token_hash = @tokenHash
+              AND s.expires_at > NOW()
+              AND a.active = 1
             """, conn);
-        cmd.Parameters.AddWithValue("token", token);
+        cmd.Parameters.AddWithValue("tokenHash", tokenHash);
         await using var reader = await cmd.ExecuteReaderAsync();
         return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
     }
 
-    public async Task DeleteAgentSessionAsync(string token)
+    public async Task DeleteAgentSessionAsync(string tokenHash)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("DELETE FROM agent_sessions WHERE token = @token", conn);
-        cmd.Parameters.AddWithValue("token", token);
+        await using var cmd = new NpgsqlCommand("DELETE FROM agent_sessions WHERE token_hash = @tokenHash", conn);
+        cmd.Parameters.AddWithValue("tokenHash", tokenHash);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task CleanupExpiredAuthRecordsAsync()
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            DELETE FROM agent_sessions WHERE expires_at < NOW();
+            DELETE FROM agent_otps WHERE expires_at < NOW() AND (locked_until IS NULL OR locked_until < NOW());
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task LogAuditAsync(string actor, string action, string entityType, string? entityId = null, string? details = null, string? ipAddress = null)
+    {
+        try
+        {
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = new NpgsqlCommand("""
+                INSERT INTO audit_logs (actor, action, entity_type, entity_id, details, ip_address, created_at)
+                VALUES (@actor, @action, @entityType, @entityId, @details, @ip, NOW())
+                """, conn);
+            cmd.Parameters.AddWithValue("actor", actor);
+            cmd.Parameters.AddWithValue("action", action);
+            cmd.Parameters.AddWithValue("entityType", entityType);
+            cmd.Parameters.AddWithValue("entityId", (object?)entityId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("details", (object?)details ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("ip", (object?)ipAddress ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        catch
+        {
+            // Audit logging must not crash business transactions
+        }
     }
 
     // --- Alerts ---

@@ -199,13 +199,6 @@ export const api = {
     );
   },
 
-  seedBenchmarkOrders(count = 25000) {
-    return request<{ inserted: number; durationMs: number; totalOrders: number }>('/api/orders/benchmark/seed', {
-      method: 'POST',
-      body: JSON.stringify({ count }),
-    });
-  },
-
   getAgents(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<{ data: DeliveryAgent[] }>(`/api/agents${qs}`);
@@ -219,7 +212,7 @@ export const api = {
   },
 
   requestAgentOtp(phone: string) {
-    return request<{ sent: boolean; phone: string; agentName: string; expiresInSeconds: number; devOtp?: string }>(
+    return request<{ sent: boolean; deliveredLive: boolean; phone: string; agentName: string; expiresInSeconds: number }>(
       '/api/agents/auth/request-otp',
       {
         method: 'POST',
@@ -267,18 +260,20 @@ export const api = {
   },
 
   getWhatsAppMessages(phone: string) {
+    const qs = phone ? `?phone=${encodeURIComponent(phone)}` : '';
     return request<{
+      phone: string;
       messages: WhatsAppMessage[];
       recentPhones: Array<{ whatsapp_number: string; last_at: string }>;
-    }>(`/api/whatsapp/messages?phone=${encodeURIComponent(phone)}`);
+    }>(`/api/whatsapp/messages${qs}`);
   },
 
-  sendSimulatedWhatsApp(from: string, text: string) {
-    return request<{ reply: string; state: string; createdOrderCode?: string; messages: WhatsAppMessage[] }>(
-      '/api/whatsapp/simulate',
+  sendWhatsAppMessage(to: string, text: string) {
+    return request<{ id: number; deliveredLive: boolean; to: string; messages: WhatsAppMessage[] }>(
+      '/api/whatsapp/send',
       {
         method: 'POST',
-        body: JSON.stringify({ from, text }),
+        body: JSON.stringify({ to, text }),
       }
     );
   },

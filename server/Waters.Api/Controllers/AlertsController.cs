@@ -11,11 +11,13 @@ public sealed class AlertsController : ControllerBase
 {
     private readonly IWatersRepository _repo;
     private readonly IWhatsAppService _whatsApp;
+    private readonly IRealtimeNotifier _realtime;
 
-    public AlertsController(IWatersRepository repo, IWhatsAppService whatsApp)
+    public AlertsController(IWatersRepository repo, IWhatsAppService whatsApp, IRealtimeNotifier realtime)
     {
         _repo = repo;
         _whatsApp = whatsApp;
+        _realtime = realtime;
     }
 
     [HttpGet]
@@ -47,6 +49,8 @@ public sealed class AlertsController : ControllerBase
             MessageType = "alert_reply",
             OrderCode = alert.OrderCode,
         });
+
+        await _realtime.NotifyAlertChangedAsync("resolved", id, "resolved");
 
         return Ok(new { id, status = "resolved", reply = replyText, resolvedAt = now.ToString("O") });
     }

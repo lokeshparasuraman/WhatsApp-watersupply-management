@@ -5,10 +5,8 @@
   "description": "Waters WhatsApp Water Can Supply Automation with Owner & Delivery Dashboards (C# ASP.NET Core + PostgreSQL)",
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,blue \"dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile\" \"npm --prefix client run dev\"",
-    "build": "dotnet build server/Waters.Api/Waters.Api.csproj && npm --prefix client run build",
-    "start": "dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile --configuration Release",
-    "test": "dotnet test server/Waters.Tests/Waters.Tests.csproj",
-    "seed:lakh": "dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile -- --seed-lakh"
+    "build": "dotnet build server/Waters.Api/Waters.Api.csproj --configuration Release && npm --prefix client run build",
+    "start": "dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile --configuration Release"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -73,11 +73,6 @@ public sealed class UpdateOrderStatusRequest
     [JsonPropertyName("failureReason")] public string? FailureReason { get; set; }
 }
 
-public sealed class BenchmarkSeedRequest
-{
-    [JsonPropertyName("count")] public int? Count { get; set; }
-}
-
 public sealed class RequestOtpRequest
 {
     [JsonPropertyName("phone")] public string? Phone { get; set; }
@@ -94,9 +89,9 @@ public sealed class ReplyAlertRequest
     [JsonPropertyName("reply")] public string? Reply { get; set; }
 }
 
-public sealed class SimulateWhatsAppRequest
+public sealed class SendWhatsAppMessageRequest
 {
-    [JsonPropertyName("from")] public string? From { get; set; }
+    [JsonPropertyName("to")] public string? To { get; set; }
     [JsonPropertyName("text")] public string? Text { get; set; }
 }
 
@@ -349,13 +344,6 @@ public sealed class RecentPhoneItem
 {
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("last_at")] public string LastAt { get; set; } = string.Empty;
-}
-
-public sealed class BulkSeedResult
-{
-    [JsonPropertyName("inserted")] public int Inserted { get; set; }
-    [JsonPropertyName("durationMs")] public long DurationMs { get; set; }
-    [JsonPropertyName("totalOrders")] public long TotalOrders { get; set; }
 }
 
 public sealed class CustomerUpsertInput

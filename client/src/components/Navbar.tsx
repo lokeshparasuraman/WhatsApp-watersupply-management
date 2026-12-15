@@ -168,7 +168,7 @@ const NAV_CONFIG: NavItemConfig[] = [
     label: 'WhatsApp',
     primaryEyebrow: 'Customer WhatsApp Bot',
     primaryLinks: [
-      { label: 'Live Chatbot Simulator', tab: 'whatsapp' },
+      { label: 'Live WhatsApp Inbox', tab: 'whatsapp' },
       { label: 'Home & Commercial Orders', tab: 'whatsapp' },
       { label: 'Active Orders & Cancel', tab: 'whatsapp' },
       { label: 'Tamil & English Menus', tab: 'whatsapp' },
@@ -197,7 +197,7 @@ const NAV_CONFIG: NavItemConfig[] = [
       {
         eyebrow: 'Quick Support',
         links: [
-          { label: 'Test Query in WhatsApp Bot', tab: 'whatsapp' },
+          { label: 'Open WhatsApp Inbox', tab: 'whatsapp' },
           { label: 'View Order Statuses', tab: 'owner', subTab: 'all' },
         ],
       },

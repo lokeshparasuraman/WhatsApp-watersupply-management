@@ -28,19 +28,20 @@ public interface IWatersRepository
     Task<int> DeleteOrdersAsync(string scope);
     Task<OrderStatsResponse> GetOrderStatsAsync();
     Task<RevenueResponse> GetRevenueAsync(string period);
-    Task<BulkSeedResult> BulkSeedOrdersAsync(int count);
 
     // Agents & Auth
     Task<List<DeliveryAgentRecord>> GetAgentsWithStatsAsync(string date);
     Task<List<DeliveryAgentRecord>> GetActiveAgentsWithLoadAsync(string targetDate);
     Task<DeliveryAgentRecord?> GetAgentByIdAsync(long agentId);
     Task<DeliveryAgentRecord?> FindActiveAgentByPhoneAsync(string normalizedPhone, string rawDigitsWithoutCountry);
-    Task UpsertAgentOtpAsync(string phone, string otpCode, DateTimeOffset expiresAt, DateTimeOffset createdAt);
+    Task UpsertAgentOtpAsync(string phone, string otpHash, DateTimeOffset expiresAt, DateTimeOffset createdAt);
     Task<AgentOtpRecord?> GetAgentOtpAsync(string phone);
+    Task RecordFailedOtpAttemptAsync(string phone, int maxAttempts, DateTimeOffset? lockUntil);
     Task DeleteAgentOtpAsync(string phone);
-    Task CreateAgentSessionAsync(string token, long agentId, DateTimeOffset createdAt);
-    Task<DeliveryAgentRecord?> GetAgentBySessionTokenAsync(string token);
-    Task DeleteAgentSessionAsync(string token);
+    Task CreateAgentSessionAsync(string tokenHash, long agentId, DateTimeOffset createdAt, DateTimeOffset expiresAt);
+    Task<DeliveryAgentRecord?> GetAgentBySessionTokenHashAsync(string tokenHash);
+    Task DeleteAgentSessionAsync(string tokenHash);
+    Task CleanupExpiredAuthRecordsAsync();
 
     // Alerts
     Task<List<CustomerAlertRecord>> GetAlertsAsync(string? status);
@@ -82,4 +83,7 @@ public interface IWatersRepository
     Task<(ReconciliationSummary Summary, List<PaymentTransactionRecord> Transactions)> GetReconciliationAsync();
     Task<List<AreaDemandStat>> GetAreaDemandStatsAsync(int limit = 12);
     Task UpdateRouteSequencesAsync(IEnumerable<(long OrderId, int Sequence, string Eta)> updates, DateTimeOffset updatedAt);
+
+    // Security Audit Log
+    Task LogAuditAsync(string actor, string action, string entityType, string? entityId = null, string? details = null, string? ipAddress = null);
 }

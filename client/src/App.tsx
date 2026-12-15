@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { api } from './api';
+import { useRealtimeEvent } from './realtime';
 import type { OrderStats } from './types';
 import { Navbar, type ActiveTab, type NavNavigateOptions } from './components/Navbar';
 import { OwnerDashboard } from './components/OwnerDashboard';
@@ -8,7 +9,7 @@ import { RevenuePage } from './components/RevenuePage';
 import { IntelligenceHub } from './components/IntelligenceHub';
 import { LedgerCrmHub } from './components/LedgerCrmHub';
 import { DeliveryDashboard } from './components/DeliveryDashboard';
-import { WhatsAppSimulator } from './components/WhatsAppSimulator';
+import { WhatsAppInbox } from './components/WhatsAppInbox';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DeliveryPortal } from './components/DeliveryPortal';
 
@@ -53,6 +54,10 @@ function OwnerApp() {
     refreshAlertBadge();
   }, [refreshAlertBadge]);
 
+  useRealtimeEvent('AlertChanged', () => {
+    void refreshAlertBadge();
+  });
+
   const handleStatsUpdated = useCallback((stats: OrderStats) => {
     setOpenAlerts(Number(stats.openAlerts || 0));
   }, []);
@@ -90,7 +95,7 @@ function OwnerApp() {
           )}
           {activeTab === 'delivery' && <DeliveryDashboard onNotify={notify} />}
           {activeTab === 'whatsapp' && (
-            <WhatsAppSimulator onNotify={notify} onOrderOrAlertCreated={refreshAlertBadge} />
+            <WhatsAppInbox onNotify={notify} onOrderOrAlertCreated={refreshAlertBadge} />
           )}
           {activeTab === 'alerts' && (
             <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />

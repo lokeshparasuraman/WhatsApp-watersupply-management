@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Database,
   Home,
   MapPin,
   Package,
@@ -23,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
+import { useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type AssignmentMethod, type DeliveryAgent, type Order, type OrderStats, type OrderStatus } from '../types';
 import { AssignModal } from './AssignModal';
 import { StaffOrderModal } from './StaffOrderModal';
@@ -67,7 +67,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   const [loading, setLoading] = useState(true);
   const [bulkMethod, setBulkMethod] = useState<'distance' | 'pincode' | 'area'>('pincode');
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [seedingBusy, setSeedingBusy] = useState(false);
   const [assignModalOrder, setAssignModalOrder] = useState<Order | null>(null);
   const [editModalOrder, setEditModalOrder] = useState<Order | null>(null);
   const [staffOrderOpen, setStaffOrderOpen] = useState(false);
@@ -228,21 +227,9 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     }
   };
 
-  const handleBenchmarkSeed = async () => {
-    setSeedingBusy(true);
-    try {
-      const res = await api.seedBenchmarkOrders(25000);
-      onNotify(
-        `Seeded +${res.inserted.toLocaleString('en-IN')} orders in ${res.durationMs}ms (Total: ${res.totalOrders.toLocaleString('en-IN')})`
-      );
-      setPage(1);
-      await loadData();
-    } catch (err) {
-      onNotify((err as Error).message);
-    } finally {
-      setSeedingBusy(false);
-    }
-  };
+  useRealtimeEvent('OrderChanged', () => {
+    void loadData();
+  });
 
   return (
     <div>
@@ -267,16 +254,12 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           </button>
           <span
             className="pill hero-latency-pill"
-            title="Indexed SQLite WAL query latency"
+            title="Indexed PostgreSQL query latency"
             style={{ background: 'rgba(255, 255, 255, 0.72)', color: 'var(--text-secondary)', padding: '8px 14px' }}
           >
             <Zap size={14} color="#0071e3" />
             {meta.queryTimeMs} ms · {meta.total.toLocaleString('en-IN')} orders
           </span>
-          <button type="button" className="btn btn-glass btn-sm" onClick={handleBenchmarkSeed} disabled={seedingBusy}>
-            <Database size={14} />
-            {seedingBusy ? 'Seeding 25k...' : '+25k Scale Test'}
-          </button>
           <button
             type="button"
             className="btn btn-glass btn-sm"
