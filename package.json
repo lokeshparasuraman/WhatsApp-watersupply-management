@@ -1,0 +1,15 @@
+{
+  "name": "aquaflow-whatsapp-water-supply",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WhatsApp Water Can Supply Automation with Owner & Delivery Dashboards",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,blue \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "seed:lakh": "npm --prefix server run seed:lakh"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

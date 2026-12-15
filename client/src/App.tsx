@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
+import { api } from './api';
+import type { OrderStats } from './types';
+import { Navbar, type ActiveTab, type NavNavigateOptions } from './components/Navbar';
+import { OwnerDashboard } from './components/OwnerDashboard';
+import { RevenuePage } from './components/RevenuePage';
+import { IntelligenceHub } from './components/IntelligenceHub';
+import { LedgerCrmHub } from './components/LedgerCrmHub';
+import { DeliveryDashboard } from './components/DeliveryDashboard';
+import { WhatsAppSimulator } from './components/WhatsAppSimulator';
+import { AlertsPanel } from './components/AlertsPanel';
+import { DeliveryPortal } from './components/DeliveryPortal';
+
+export default function App() {
+  const isDeliveryPortal =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/delivery');
+
+  if (isDeliveryPortal) {
+    return <DeliveryPortal />;
+  }
+
+  return <OwnerApp />;
+}
+
+function OwnerApp() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('owner');
+  const [subTab, setSubTab] = useState<string | undefined>(undefined);
+  const [navNonce, setNavNonce] = useState(0);
+  const [openAlerts, setOpenAlerts] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const refreshAlertBadge = useCallback(async () => {
+    try {
+      const stats = await api.getStats();
+      setOpenAlerts(Number(stats.openAlerts || 0));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAlertBadge();
+  }, [refreshAlertBadge]);
+
+  const handleStatsUpdated = useCallback((stats: OrderStats) => {
+    setOpenAlerts(Number(stats.openAlerts || 0));
+  }, []);
+
+  const handleNavigate = useCallback((opts: NavNavigateOptions) => {
+    if (opts.subTab === 'open_portal') {
+      window.open('/delivery', '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setActiveTab(opts.tab);
+    setSubTab(opts.subTab);
+    setNavNonce((n) => n + 1);
+  }, []);
+
+  return (
+    <>
+      <Navbar activeTab={activeTab} onNavigate={handleNavigate} openAlerts={openAlerts} />
+
+      <main className="page-container">
+        <div key={`${activeTab}-${navNonce}`} className="apple-view-fade">
+          {activeTab === 'owner' && (
+            <OwnerDashboard
+              initialSubTab={subTab}
+              onNotify={notify}
+              onStatsUpdated={handleStatsUpdated}
+              onOpenClusterDispatch={() => handleNavigate({ tab: 'intelligence', subTab: 'clusters' })}
+            />
+          )}
+          {activeTab === 'revenue' && <RevenuePage onNotify={notify} />}
+          {activeTab === 'intelligence' && (
+            <IntelligenceHub initialSubTab={subTab} onNotify={notify} />
+          )}
+          {activeTab === 'ledger' && (
+            <LedgerCrmHub initialSubTab={subTab} onNotify={notify} />
+          )}
+          {activeTab === 'delivery' && <DeliveryDashboard onNotify={notify} />}
+          {activeTab === 'whatsapp' && (
+            <WhatsAppSimulator onNotify={notify} onOrderOrAlertCreated={refreshAlertBadge} />
+          )}
+          {activeTab === 'alerts' && (
+            <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />
+          )}
+        </div>
+      </main>
+
+      {toast && (
+        <div className="toast" role="status">
+          <CheckCircle2 size={16} color="#4ade80" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </>
+  );
+}

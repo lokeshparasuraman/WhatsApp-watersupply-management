@@ -1,0 +1,539 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  BellRing,
+  Calendar,
+  Compass,
+  Layers,
+  MapPin,
+  Navigation,
+  RefreshCw,
+  Send,
+  Sparkles,
+  TrendingUp,
+  Truck,
+  UserCheck,
+} from 'lucide-react';
+import { api } from '../api';
+import type { AgentRoutePlan, DeliveryAgent, OrderCluster } from '../types';
+import { SlidingPillTabs } from './SlidingPillTabs';
+
+type IntelSubTab = 'clusters' | 'routes' | 'forecast';
+
+interface IntelligenceHubProps {
+  initialSubTab?: string;
+  onNotify: (msg: string) => void;
+}
+
+export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProps) {
+  const [subTab, setSubTab] = useState<IntelSubTab>(
+    initialSubTab && ['clusters', 'routes', 'forecast'].includes(initialSubTab)
+      ? (initialSubTab as IntelSubTab)
+      : 'clusters'
+  );
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [clusterMode, setClusterMode] = useState<'distance' | 'area'>('distance');
+  const [radiusKm, setRadiusKm] = useState<number>(3);
+  const [includeAssigned, setIncludeAssigned] = useState<boolean>(false);
+
+  const [clusters, setClusters] = useState<OrderCluster[]>([]);
+  const [agents, setAgents] = useState<DeliveryAgent[]>([]);
+  const [clusterAgentPick, setClusterAgentPick] = useState<Record<string, number>>({});
+  const [assigningClusterId, setAssigningClusterId] = useState<string | null>(null);
+
+  const [routes, setRoutes] = useState<AgentRoutePlan[]>([]);
+  const [forecast, setForecast] = useState<Awaited<ReturnType<typeof api.getForecast>> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [optimizing, setOptimizing] = useState(false);
+
+  useEffect(() => {
+    if (initialSubTab && ['clusters', 'routes', 'forecast'].includes(initialSubTab)) {
+      setSubTab(initialSubTab as IntelSubTab);
+    }
+  }, [initialSubTab]);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [cRes, aRes, rRes, fRes] = await Promise.all([
+        api.getOrderClusters({ mode: clusterMode, radiusKm, includeAssigned }),
+        api.getAgents(date),
+        api.getRoutePlan(date),
+        api.getForecast(),
+      ]);
+      setClusters(cRes.clusters);
+      setAgents(aRes.data);
+      setRoutes(rRes.routes);
+      setForecast(fRes);
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [clusterMode, radiusKm, includeAssigned, date, onNotify]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleAssignCluster = async (cluster: OrderCluster) => {
+    const chosenAgentId = clusterAgentPick[cluster.clusterId] || cluster.recommendedAgentId || agents[0]?.id;
+    if (!chosenAgentId) return;
+    setAssigningClusterId(cluster.clusterId);
+    try {
+      const res = await api.assignOrderCluster(
+        cluster.orderIds,
+        chosenAgentId,
+        cluster.mode === 'area' ? 'area' : 'distance'
+      );
+      onNotify(
+        `Assigned ${res.assignedCount} grouped orders to ${res.agentName} with optimized stop sequence & ETAs!`
+      );
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setAssigningClusterId(null);
+    }
+  };
+
+  const handleOptimize = async (notifyWhatsApp: boolean) => {
+    setOptimizing(true);
+    try {
+      const res = await api.optimizeRoutes(date, notifyWhatsApp);
+      setRoutes(res.routes);
+      onNotify(
+        notifyWhatsApp
+          ? `Optimized ${res.updatedStops} stops & sent ${res.notifiedCount} WhatsApp ETA messages!`
+          : `Optimized ${res.updatedStops} delivery stops for ${date}!`
+      );
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setOptimizing(false);
+    }
+  };
+
+  const handleSendReminder = async (customerId: number, name: string) => {
+    try {
+      await api.sendReorderReminder(customerId);
+      onNotify(`Proactive WhatsApp reorder reminder sent to ${name}!`);
+    } catch (err) {
+      onNotify((err as Error).message);
+    }
+  };
+
+  const totalKmSaved = routes.reduce((s, r) => s + r.kmSaved, 0);
+  const totalStops = routes.reduce((s, r) => s + r.totalStops, 0);
+
+  return (
+    <div>
+      <div className="hero-header">
+        <div>
+          <h1 className="hero-title">On-Demand Dispatch & Route AI</h1>
+          <p className="hero-subtitle">
+            Group orders by area or stop-to-stop proximity distance to maximize daily deliveries, optimize routes, and forecast demand.
+          </p>
+        </div>
+
+        <SlidingPillTabs<IntelSubTab>
+          ariaLabel="Dispatch and Intelligence views"
+          value={subTab}
+          onChange={setSubTab}
+          items={[
+            { id: 'clusters', label: 'Cluster Dispatch', icon: <Layers size={14} />, badge: clusters.length },
+            { id: 'routes', label: 'Route & ETA Planner', icon: <Compass size={14} /> },
+            { id: 'forecast', label: 'Demand & Reminders', icon: <TrendingUp size={14} /> },
+          ]}
+        />
+      </div>
+
+      {/* TAB 1: ON-DEMAND ORDER GROUPING BY AREA OR PROXIMITY DISTANCE */}
+      {subTab === 'clusters' && (
+        <>
+          <div
+            className="glass-panel"
+            style={{
+              padding: '16px 20px',
+              marginBottom: 18,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <SlidingPillTabs<'distance' | 'area'>
+                ariaLabel="Grouping strategy"
+                value={clusterMode}
+                onChange={setClusterMode}
+                items={[
+                  { id: 'distance', label: 'Group by Distance', icon: <Compass size={13} /> },
+                  { id: 'area', label: 'Group by Area / Pincode', icon: <MapPin size={13} /> },
+                ]}
+              />
+
+              {clusterMode === 'distance' && (
+                <select
+                  className="glass-select"
+                  value={radiusKm}
+                  onChange={(e) => setRadiusKm(Number(e.target.value))}
+                  aria-label="Proximity radius"
+                >
+                  <option value={2}>Within 2 km radius</option>
+                  <option value={3}>Within 3 km radius</option>
+                  <option value={5}>Within 5 km radius</option>
+                  <option value={8}>Within 8 km radius</option>
+                </select>
+              )}
+
+              <button
+                type="button"
+                className={`btn btn-sm ${includeAssigned ? 'btn-primary' : 'btn-glass'}`}
+                onClick={() => setIncludeAssigned((v) => !v)}
+              >
+                {includeAssigned ? 'All Active Orders (Reassign Mode)' : 'Unassigned Only'}
+              </button>
+            </div>
+
+            <button type="button" className="btn btn-glass btn-sm" onClick={loadAll}>
+              <RefreshCw size={14} />
+              Refresh Groups
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              Grouping active orders for maximum daily delivery density...
+            </div>
+          ) : clusters.length === 0 ? (
+            <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              <Layers size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
+              <div>
+                No unassigned active orders to group right now. Toggle <strong>All Active Orders</strong> above to rebalance or reassign existing batches on demand.
+              </div>
+            </div>
+          ) : (
+            <div className="delivery-grid">
+              {clusters.map((cluster) => {
+                const selectedAgentId =
+                  clusterAgentPick[cluster.clusterId] || cluster.recommendedAgentId || agents[0]?.id || 1;
+                return (
+                  <div
+                    key={cluster.clusterId}
+                    className="glass-panel"
+                    style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 10 }}>
+                        <div style={{ fontWeight: 700, fontSize: 15.5 }}>{cluster.label}</div>
+                        <span className="pill pill-delivered">{cluster.estimatedRouteKm} km spread</span>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                        <span className="pill pill-order_made">{cluster.orderCount} orders</span>
+                        <span className="pill pill-in_transit">{cluster.totalCans} total cans</span>
+                        <span className="pill pill-home">{cluster.pincodes.join(', ')}</span>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
+                        {cluster.orders.slice(0, 8).map((o) => (
+                          <div
+                            key={o.id}
+                            className="glass-card"
+                            style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}
+                          >
+                            <span>
+                              <strong>{o.order_code}</strong> · {o.customer_name} ({o.area_name})
+                            </span>
+                            <span style={{ fontWeight: 600, color: '#0071e3' }}>
+                              {o.can_count} × {o.can_size}
+                            </span>
+                          </div>
+                        ))}
+                        {cluster.orders.length > 8 && (
+                          <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', paddingTop: 4 }}>
+                            +{cluster.orders.length - 8} more orders in this cluster
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        On-Demand Partner (Recommended: {cluster.recommendedAgentName || 'Any'})
+                      </label>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <select
+                          className="glass-select"
+                          style={{ flex: 1 }}
+                          value={selectedAgentId}
+                          onChange={(e) =>
+                            setClusterAgentPick((prev) => ({
+                              ...prev,
+                              [cluster.clusterId]: Number(e.target.value),
+                            }))
+                          }
+                        >
+                          {agents.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name} ({a.pending_today} active)
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={assigningClusterId === cluster.clusterId}
+                          onClick={() => handleAssignCluster(cluster)}
+                        >
+                          <UserCheck size={14} />
+                          {assigningClusterId === cluster.clusterId ? 'Assigning...' : 'Assign Group'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* TAB 2: ROUTE & ETA PLANNER */}
+      {subTab === 'routes' && (
+        <>
+          <div
+            className="glass-panel"
+            style={{
+              padding: '16px 20px',
+              marginBottom: 18,
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Calendar size={16} color="#0071e3" />
+              <input type="date" className="glass-input" value={date} onChange={(e) => setDate(e.target.value)} />
+              <span className="pill pill-order_made">{totalStops} Active Stops</span>
+              <span className="pill pill-delivered">{totalKmSaved.toFixed(1)} km Saved Today</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-glass btn-sm" onClick={() => handleOptimize(false)} disabled={optimizing}>
+                <Sparkles size={14} />
+                Save Sequence
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => handleOptimize(true)} disabled={optimizing}>
+                <Send size={14} />
+                {optimizing ? 'Publishing...' : 'Publish & Send WhatsApp ETAs'}
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              Calculating optimal routes...
+            </div>
+          ) : (
+            <div className="delivery-grid">
+              {routes.map((r) => (
+                <div key={r.agentId} className="glass-panel" style={{ padding: 20 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Truck size={16} color="#0071e3" />
+                        {r.agentName}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{r.vehicleInfo}</div>
+                    </div>
+                    <span className="pill pill-delivered">{r.optimizedKm} km</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                    <span className="pill pill-home">{r.totalStops} stops</span>
+                    <span className="pill pill-order_made">{r.totalCans} cans</span>
+                    {r.kmSaved > 0 && <span className="pill pill-picked">Saved {r.kmSaved} km</span>}
+                  </div>
+
+                  {r.stops.length === 0 ? (
+                    <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 0' }}>
+                      No pending stops assigned for {date}.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {r.stops.map((stop) => (
+                        <div
+                          key={stop.id}
+                          className="glass-card"
+                          style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                              #{stop.sequence} · {stop.customer_name} ({stop.order_code})
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                              {stop.area_name} · {stop.can_count} × {stop.can_size} · +{stop.distanceFromPrevKm} km
+                            </div>
+                          </div>
+                          <span className="pill pill-in_transit" style={{ flexShrink: 0 }}>
+                            <Navigation size={11} />
+                            {stop.eta}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* TAB 3: DEMAND FORECAST & PROACTIVE REMINDERS */}
+      {subTab === 'forecast' && forecast && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="glass-panel" style={{ padding: 22 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 18, fontWeight: 700 }}>Area-Wise Tomorrow Demand Forecast</h2>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  Predicted can requirements & recommended vehicles per delivery zone
+                </p>
+              </div>
+              <button type="button" className="btn btn-glass btn-sm" onClick={loadAll}>
+                <RefreshCw size={14} />
+                Recalculate
+              </button>
+            </div>
+
+            <div className="desktop-table-only table-wrap" style={{ padding: 0 }}>
+              <table className="glass-table" style={{ minWidth: 640 }}>
+                <thead>
+                  <tr>
+                    <th>Delivery Zone</th>
+                    <th>Pincode</th>
+                    <th>Historical Orders</th>
+                    <th>Predicted Tomorrow</th>
+                    <th>Recommended Vehicles</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {forecast.areaForecast.map((a) => (
+                    <tr key={`${a.area_name}-${a.pincode}`}>
+                      <td style={{ fontWeight: 600 }}>{a.area_name}</td>
+                      <td>{a.pincode}</td>
+                      <td>{a.historical_orders.toLocaleString('en-IN')}</td>
+                      <td>
+                        <span className="pill pill-order_made">{a.predictedTomorrowCans} cans</span>
+                      </td>
+                      <td>
+                        <span className="pill pill-in_transit">{a.recommendedVehicles} vehicle(s)</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards-only">
+              <div className="mobile-card-list">
+                {forecast.areaForecast.map((a) => (
+                  <div key={`${a.area_name}-${a.pincode}`} className="mobile-order-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 700, fontSize: 14.5 }}>{a.area_name}</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{a.pincode}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <span className="pill pill-order_made">{a.predictedTomorrowCans} cans tomorrow</span>
+                      <span className="pill pill-in_transit">{a.recommendedVehicles} vehicle(s)</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      Historical orders: {a.historical_orders.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+            <div className="glass-panel" style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 12 }}>
+                <BellRing size={17} color="#0071e3" />
+                Proactive Low-Water Reminders
+              </div>
+              {forecast.reorderReminders.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>No customers due for reminder right now.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {forecast.reorderReminders.map((c) => (
+                    <div
+                      key={c.id}
+                      className="glass-card"
+                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {c.area_name} · Last ordered {c.daysSinceLastOrder}d ago · Suggest {c.suggestedCans} cans
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => handleSendReminder(c.id, c.name)}
+                      >
+                        <Send size={13} />
+                        Remind
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="glass-panel" style={{ padding: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16, marginBottom: 12 }}>
+                <AlertTriangle size={17} color="#e11d48" />
+                Stopped Ordering / Churn Alerts
+              </div>
+              {forecast.churnAlerts.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>All regular customers are ordering on schedule!</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {forecast.churnAlerts.map((c) => (
+                    <div
+                      key={c.id}
+                      className="glass-card"
+                      style={{ padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
+                        <div style={{ fontSize: 12, color: '#e11d48', fontWeight: 500 }}>
+                          {c.area_name} · Inactive for {c.daysSinceLastOrder} days
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-glass btn-sm"
+                        onClick={() => handleSendReminder(c.id, c.name)}
+                      >
+                        Win-Back WA
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

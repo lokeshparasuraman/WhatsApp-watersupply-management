@@ -1,0 +1,510 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarSync,
+  CheckCircle2,
+  Coins,
+  PackageCheck,
+  Play,
+  Plus,
+  Send,
+  UserPlus,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { api } from '../api';
+import type { CustomerRecord, LeadRecord, PaymentTransaction, SubscriptionRecord } from '../types';
+import { SlidingPillTabs } from './SlidingPillTabs';
+
+type LedgerSubTab = 'cans' | 'finance' | 'subscriptions' | 'leads';
+
+interface LedgerCrmHubProps {
+  initialSubTab?: string;
+  onNotify: (msg: string) => void;
+}
+
+export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
+  const [subTab, setSubTab] = useState<LedgerSubTab>(
+    initialSubTab && ['cans', 'finance', 'subscriptions', 'leads'].includes(initialSubTab)
+      ? (initialSubTab as LedgerSubTab)
+      : 'cans'
+  );
+
+  useEffect(() => {
+    if (initialSubTab && ['cans', 'finance', 'subscriptions', 'leads'].includes(initialSubTab)) {
+      setSubTab(initialSubTab as LedgerSubTab);
+    }
+  }, [initialSubTab]);
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [custSummary, setCustSummary] = useState({
+    totalCustomers: 0,
+    totalCansOut: 0,
+    totalDeposits: 0,
+    totalWalletFloat: 0,
+    totalCreditDue: 0,
+    highCanAlerts: 0,
+  });
+  const [subs, setSubs] = useState<SubscriptionRecord[]>([]);
+  const [leads, setLeads] = useState<LeadRecord[]>([]);
+  const [finance, setFinance] = useState<{
+    summary: {
+      upiCollected: number;
+      cashCollected: number;
+      walletCollected: number;
+      walletTopups: number;
+      pendingReceivables: number;
+      grossOrderValue: number;
+    };
+    transactions: PaymentTransaction[];
+  } | null>(null);
+
+  const [newLead, setNewLead] = useState({ name: '', phone: '+91', area_name: 'Indiranagar', pincode: '560038', notes: '' });
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [cRes, sRes, lRes, fRes] = await Promise.all([
+        api.getCustomers(),
+        api.getSubscriptions(),
+        api.getLeads(),
+        api.getReconciliation(),
+      ]);
+      setCustomers(cRes.data);
+      setCustSummary(cRes.summary);
+      setSubs(sRes.data);
+      setLeads(lRes.data);
+      setFinance(fRes);
+    } catch (err) {
+      onNotify((err as Error).message);
+    }
+  }, [onNotify]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  const handleTopup = async (c: CustomerRecord) => {
+    await api.topupWallet(c.id, 500);
+    onNotify(`Added ₹500 to ${c.name}'s prepaid wallet`);
+    await loadAll();
+  };
+
+  const handleReturnCan = async (c: CustomerRecord) => {
+    if (c.cans_held <= 0) return;
+    await api.recordCanReturn(c.id, 1);
+    onNotify(`Recorded 1 empty can returned by ${c.name}`);
+    await loadAll();
+  };
+
+  const handleToggleSub = async (sub: SubscriptionRecord) => {
+    await api.toggleSubscription(sub.id);
+    onNotify(`${sub.customer_name}'s subscription ${sub.active ? 'paused' : 'resumed'}`);
+    await loadAll();
+  };
+
+  const handleRunDueSubs = async () => {
+    const res = await api.runDueSubscriptions();
+    onNotify(`Generated ${res.createdOrders} scheduled subscription order(s)!`);
+    await loadAll();
+  };
+
+  const handleAddLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.createLead(newLead);
+    onNotify(`Field lead "${newLead.name}" captured with GPS coordinates!`);
+    setNewLead({ name: '', phone: '+91', area_name: 'Indiranagar', pincode: '560038', notes: '' });
+    await loadAll();
+  };
+
+  const handleInviteLead = async (l: LeadRecord) => {
+    await api.inviteLead(l.id);
+    onNotify(`WhatsApp onboarding invite sent to ${l.name} (${l.phone})`);
+    await loadAll();
+  };
+
+  const handleConvertLead = async (l: LeadRecord) => {
+    await api.convertLead(l.id);
+    onNotify(`${l.name} converted to active customer!`);
+    await loadAll();
+  };
+
+  return (
+    <div>
+      <div className="hero-header">
+        <div>
+          <h1 className="hero-title">Can Ledger, Finance & CRM</h1>
+          <p className="hero-subtitle">
+            Track circulating water cans, deposits, prepaid wallets, daily UPI/Cash reconciliation, subscriptions, and field leads.
+          </p>
+        </div>
+
+        <SlidingPillTabs<LedgerSubTab>
+          ariaLabel="Ledger and CRM views"
+          value={subTab}
+          onChange={setSubTab}
+          items={[
+            { id: 'cans', label: 'Can & Deposit Ledger', icon: <PackageCheck size={14} /> },
+            { id: 'finance', label: 'Reconciliation', icon: <Coins size={14} /> },
+            { id: 'subscriptions', label: 'Subscriptions', icon: <CalendarSync size={14} /> },
+            { id: 'leads', label: 'Field Leads', icon: <Users size={14} /> },
+          ]}
+        />
+      </div>
+
+      {/* TAB 1: CAN & DEPOSIT LEDGER */}
+      {subTab === 'cans' && (
+        <>
+          <div className="kpi-grid">
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Total Cans Held Out</span>
+              <span className="kpi-value">{custSummary.totalCansOut}</span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Deposits Held</span>
+              <span className="kpi-value">₹{Number(custSummary.totalDeposits).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Prepaid Wallet Float</span>
+              <span className="kpi-value" style={{ color: '#0071e3' }}>
+                ₹{Number(custSummary.totalWalletFloat).toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">High Can Alerts (5+)</span>
+              <span className="kpi-value" style={{ color: custSummary.highCanAlerts > 0 ? '#e11d48' : undefined }}>
+                {custSummary.highCanAlerts}
+              </span>
+            </div>
+          </div>
+
+          <div className="glass-panel table-wrap">
+            <div className="desktop-table-only">
+              <table className="glass-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Area</th>
+                    <th>Delivered / Returned</th>
+                    <th>Cans Held</th>
+                    <th>Deposit</th>
+                    <th>Wallet / Credit</th>
+                    <th>Quick Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {customers.map((c) => (
+                    <tr key={c.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{c.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.whatsapp_number}</div>
+                      </td>
+                      <td>
+                        {c.area_name} ({c.pincode})
+                      </td>
+                      <td>
+                        {c.cans_delivered_total} out · {c.cans_returned_total} back
+                      </td>
+                      <td>
+                        <span
+                          className="pill"
+                          style={{
+                            background: c.cans_held >= 5 ? 'var(--accent-rose-soft)' : 'var(--accent-sky-soft)',
+                            color: c.cans_held >= 5 ? 'var(--accent-rose)' : '#0071e3',
+                          }}
+                        >
+                          {c.cans_held >= 5 && <AlertTriangle size={12} />}
+                          {c.cans_held} held
+                        </span>
+                      </td>
+                      <td style={{ fontWeight: 600 }}>₹{c.deposit_amount}</td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#15803d' }}>Wallet: ₹{c.wallet_balance}</div>
+                        {c.credit_due > 0 && (
+                          <div style={{ fontSize: 12, color: '#e11d48', fontWeight: 600 }}>Due: ₹{c.credit_due}</div>
+                        )}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-glass btn-sm" onClick={() => handleReturnCan(c)} disabled={c.cans_held <= 0}>
+                            -1 Empty Back
+                          </button>
+                          <button type="button" className="btn btn-soft-blue btn-sm" onClick={() => handleTopup(c)}>
+                            <Wallet size={13} />
+                            +₹500
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards-only">
+              <div className="mobile-card-list">
+                {customers.map((c) => (
+                  <div key={c.id} className="mobile-order-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>{c.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.whatsapp_number}</div>
+                      </div>
+                      <span
+                        className="pill"
+                        style={{
+                          background: c.cans_held >= 5 ? 'var(--accent-rose-soft)' : 'var(--accent-sky-soft)',
+                          color: c.cans_held >= 5 ? 'var(--accent-rose)' : '#0071e3',
+                        }}
+                      >
+                        {c.cans_held >= 5 && <AlertTriangle size={12} />}
+                        {c.cans_held} held
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      {c.area_name} ({c.pincode}) · {c.cans_delivered_total} out · {c.cans_returned_total} back
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 600, flexWrap: 'wrap', gap: 6 }}>
+                      <span>Deposit: ₹{c.deposit_amount}</span>
+                      <span style={{ color: '#15803d' }}>Wallet: ₹{c.wallet_balance}</span>
+                      {c.credit_due > 0 && <span style={{ color: '#e11d48' }}>Due: ₹{c.credit_due}</span>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className="btn btn-glass btn-sm" style={{ flex: 1 }} onClick={() => handleReturnCan(c)} disabled={c.cans_held <= 0}>
+                        -1 Empty Back
+                      </button>
+                      <button type="button" className="btn btn-soft-blue btn-sm" style={{ flex: 1 }} onClick={() => handleTopup(c)}>
+                        <Wallet size={13} />
+                        +₹500
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 2: DAILY RECONCILIATION */}
+      {subTab === 'finance' && finance && (
+        <>
+          <div className="kpi-grid">
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">UPI Collected</span>
+              <span className="kpi-value" style={{ color: '#0071e3' }}>
+                ₹{Number(finance.summary.upiCollected).toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Cash (COD) Collected</span>
+              <span className="kpi-value" style={{ color: '#15803d' }}>
+                ₹{Number(finance.summary.cashCollected).toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Wallet Settled</span>
+              <span className="kpi-value" style={{ color: '#5856d6' }}>
+                ₹{Number(finance.summary.walletCollected).toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="glass-card kpi-card">
+              <span className="kpi-label">Pending Receivables</span>
+              <span className="kpi-value" style={{ color: '#d97706' }}>
+                ₹{Number(finance.summary.pendingReceivables).toLocaleString('en-IN')}
+              </span>
+            </div>
+          </div>
+
+          <div className="glass-panel table-wrap">
+            <div className="desktop-table-only">
+              <table className="glass-table">
+                <thead>
+                  <tr>
+                    <th>Date & Time</th>
+                    <th>Customer</th>
+                    <th>Order / Type</th>
+                    <th>Mode</th>
+                    <th>Collected By</th>
+                    <th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {finance.transactions.map((tx) => (
+                    <tr key={tx.id}>
+                      <td style={{ fontSize: 12.5 }}>{new Date(tx.created_at).toLocaleString()}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{tx.customer_name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{tx.whatsapp_number}</div>
+                      </td>
+                      <td>{tx.order_code || tx.tx_type.replace('_', ' ')}</td>
+                      <td>
+                        <span className="pill pill-order_made">{tx.payment_mode.toUpperCase()}</span>
+                      </td>
+                      <td>{tx.agent_name || 'Online / Auto'}</td>
+                      <td style={{ fontWeight: 700, color: '#15803d' }}>₹{tx.amount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mobile-cards-only">
+              <div className="mobile-card-list">
+                {finance.transactions.map((tx) => (
+                  <div key={tx.id} className="mobile-order-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 700, fontSize: 14.5 }}>{tx.customer_name}</span>
+                      <span style={{ fontWeight: 700, fontSize: 15, color: '#15803d' }}>₹{tx.amount}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      <span>{tx.order_code || tx.tx_type.replace('_', ' ')}</span>
+                      <span className="pill pill-order_made" style={{ fontSize: 11 }}>{tx.payment_mode.toUpperCase()}</span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {new Date(tx.created_at).toLocaleString()} · {tx.agent_name || 'Online / Auto'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TAB 3: RECURRING SUBSCRIPTIONS */}
+      {subTab === 'subscriptions' && (
+        <div>
+          <div
+            className="glass-panel"
+            style={{ padding: '14px 20px', marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Active Water Subscriptions</div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                Auto-scheduled daily, alternate-day, and weekly deliveries (also bookable inside WhatsApp).
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleRunDueSubs}>
+              <Play size={14} />
+              Generate Due Orders Now
+            </button>
+          </div>
+
+          <div className="delivery-grid">
+            {subs.map((s) => (
+              <div key={s.id} className="glass-panel" style={{ padding: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15.5 }}>{s.customer_name}</span>
+                  <span className={`pill ${s.active ? 'pill-delivered' : 'pill-regular'}`}>
+                    {s.active ? 'Active' : 'Paused'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0071e3' }}>
+                  {s.can_count} × {s.can_size} · {s.frequency.toUpperCase()}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 6 }}>
+                  {s.address}, {s.area_name} ({s.pincode})
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                  Next Delivery: <strong>{s.next_delivery_date}</strong> · {s.preferred_time} · {s.payment_mode.toUpperCase()}
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggleSub(s)}>
+                    {s.active ? 'Pause Subscription' : 'Resume Subscription'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: FIELD LEADS CRM */}
+      {subTab === 'leads' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <form
+            onSubmit={handleAddLead}
+            className="glass-panel"
+            style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}
+          >
+            <input
+              className="glass-input"
+              style={{ flex: '1 1 160px' }}
+              required
+              placeholder="Shop / Customer Name"
+              value={newLead.name}
+              onChange={(e) => setNewLead({ ...newLead, name: e.target.value })}
+            />
+            <input
+              className="glass-input"
+              style={{ flex: '1 1 140px' }}
+              required
+              placeholder="Phone (+91...)"
+              value={newLead.phone}
+              onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })}
+            />
+            <input
+              className="glass-input"
+              style={{ flex: '1 1 130px' }}
+              required
+              placeholder="Area Name"
+              value={newLead.area_name}
+              onChange={(e) => setNewLead({ ...newLead, area_name: e.target.value })}
+            />
+            <input
+              className="glass-input"
+              style={{ flex: '1 1 180px' }}
+              placeholder="Notes (e.g. needs 10 cans/day)"
+              value={newLead.notes}
+              onChange={(e) => setNewLead({ ...newLead, notes: e.target.value })}
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              <Plus size={14} />
+              Capture Field Lead
+            </button>
+          </form>
+
+          <div className="delivery-grid">
+            {leads.map((l) => (
+              <div key={l.id} className="glass-panel" style={{ padding: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, fontSize: 15.5 }}>{l.name}</span>
+                  <span
+                    className={`pill ${
+                      l.status === 'converted' ? 'pill-delivered' : l.status === 'invited' ? 'pill-in_transit' : 'pill-picked'
+                    }`}
+                  >
+                    {l.status}
+                  </span>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  {l.phone} · {l.area_name} {l.pincode && `(${l.pincode})`}
+                </div>
+                {l.notes && <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>{l.notes}</div>}
+                <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                  {l.status !== 'converted' && (
+                    <>
+                      <button type="button" className="btn btn-soft-blue btn-sm" onClick={() => handleInviteLead(l)}>
+                        <Send size={13} />
+                        WhatsApp Invite
+                      </button>
+                      <button type="button" className="btn btn-mint btn-sm" onClick={() => handleConvertLead(l)}>
+                        <UserPlus size={13} />
+                        Convert
+                      </button>
+                    </>
+                  )}
+                  {l.status === 'converted' && (
+                    <span style={{ fontSize: 12.5, color: '#15803d', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <CheckCircle2 size={14} />
+                      Active Customer
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,231 @@
+export type OrderStatus =
+  | 'order_made'
+  | 'picked'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'failed'
+  | 'cancelled';
+export type AssignmentMethod = 'manual' | 'distance' | 'pincode' | 'area';
+
+export interface Order {
+  id: number;
+  order_code: string;
+  order_type: 'home' | 'commercial';
+  whatsapp_number: string;
+  contact_phone: string;
+  customer_name: string;
+  can_size: string;
+  can_count: number;
+  festival_name: string | null;
+  people_count: number | null;
+  address: string;
+  area_name: string;
+  pincode: string;
+  landmark: string;
+  lat: number | null;
+  lng: number | null;
+  preferred_date: string;
+  preferred_time: string;
+  status: OrderStatus;
+  assigned_agent_id: number | null;
+  assignment_method: AssignmentMethod | null;
+  agent_name?: string | null;
+  agent_phone?: string | null;
+  agent_vehicle?: string | null;
+  booked_at: string;
+  updated_at: string;
+  delivered_at: string | null;
+  unit_price: number;
+  total_amount: number;
+  payment_mode: string;
+  payment_status: string;
+  empty_cans_returned: number;
+  cash_collected: number;
+  eta_time: string | null;
+  route_sequence: number | null;
+  failure_reason: string | null;
+  invoice_number: string | null;
+}
+
+export interface DeliveryAgent {
+  id: number;
+  name: string;
+  phone: string;
+  areas: string[];
+  pincodes: string[];
+  hub_lat: number;
+  hub_lng: number;
+  active: number;
+  vehicle_info: string;
+  pending_today: number;
+  delivered_today: number;
+  total_active: number;
+}
+
+export interface OrderStats {
+  total: number;
+  activeNow: number;
+  unassigned: number;
+  orderMade: number;
+  picked: number;
+  inTransit: number;
+  outForDelivery: number;
+  delivered: number;
+  cancelledOrders: number;
+  homeOrders: number;
+  commercialOrders: number;
+  openAlerts: number;
+  queryTimeMs: number;
+}
+
+export interface CustomerAlert {
+  id: number;
+  whatsapp_number: string;
+  customer_name: string;
+  order_code: string | null;
+  message: string;
+  reply: string | null;
+  status: 'open' | 'resolved';
+  created_at: string;
+  resolved_at: string | null;
+}
+
+export interface WhatsAppMessage {
+  id: number;
+  whatsapp_number: string;
+  direction: 'inbound' | 'outbound';
+  body: string;
+  message_type: 'chat' | 'status_update' | 'alert_reply';
+  order_code: string | null;
+  created_at: string;
+}
+
+export interface CustomerRecord {
+  id: number;
+  whatsapp_number: string;
+  name: string;
+  address: string;
+  area_name: string;
+  pincode: string;
+  landmark: string;
+  wallet_balance: number;
+  credit_due: number;
+  cans_delivered_total: number;
+  cans_returned_total: number;
+  cans_held: number;
+  deposit_amount: number;
+  avg_reorder_days: number;
+  last_order_at: string | null;
+  preferred_lang: string;
+}
+
+export interface SubscriptionRecord {
+  id: number;
+  whatsapp_number: string;
+  customer_name: string;
+  can_size: string;
+  can_count: number;
+  frequency: 'daily' | 'alternate' | 'weekly';
+  preferred_time: string;
+  address: string;
+  area_name: string;
+  pincode: string;
+  payment_mode: string;
+  active: number;
+  next_delivery_date: string;
+}
+
+export interface LeadRecord {
+  id: number;
+  name: string;
+  phone: string;
+  area_name: string;
+  pincode: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  status: 'new' | 'invited' | 'converted';
+  notes: string;
+  created_at: string;
+}
+
+export interface PaymentTransaction {
+  id: number;
+  order_code: string | null;
+  whatsapp_number: string;
+  customer_name: string;
+  amount: number;
+  payment_mode: string;
+  tx_type: string;
+  status: string;
+  agent_name?: string | null;
+  created_at: string;
+}
+
+export interface AgentRoutePlan {
+  agentId: number;
+  agentName: string;
+  vehicleInfo: string;
+  totalStops: number;
+  totalCans: number;
+  optimizedKm: number;
+  unoptimizedKm: number;
+  kmSaved: number;
+  stops: Array<{
+    id: number;
+    order_code: string;
+    customer_name: string;
+    contact_phone: string;
+    address: string;
+    area_name: string;
+    pincode: string;
+    can_size: string;
+    can_count: number;
+    total_amount: number;
+    payment_mode: string;
+    status: string;
+    sequence: number;
+    distanceFromPrevKm: number;
+    eta: string;
+  }>;
+}
+
+export interface OrderCluster {
+  clusterId: string;
+  label: string;
+  mode: 'area' | 'distance';
+  orderIds: number[];
+  orderCodes: string[];
+  orderCount: number;
+  totalCans: number;
+  areas: string[];
+  pincodes: string[];
+  centerLat: number;
+  centerLng: number;
+  estimatedRouteKm: number;
+  recommendedAgentId: number | null;
+  recommendedAgentName: string | null;
+  orders: Array<{
+    id: number;
+    order_code: string;
+    customer_name: string;
+    area_name: string;
+    pincode: string;
+    can_size: string;
+    can_count: number;
+    preferred_time: string;
+    status: string;
+    assigned_agent_id: number | null;
+  }>;
+}
+
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  order_made: 'Order Made',
+  picked: 'Picked',
+  in_transit: 'In Transit',
+  out_for_delivery: 'Out for Delivery',
+  delivered: 'Delivered',
+  failed: 'Not Delivered',
+  cancelled: 'Cancelled',
+};
