@@ -28,6 +28,8 @@ import { AssignModal } from './AssignModal';
 import { StaffOrderModal } from './StaffOrderModal';
 import { EditOrderModal } from './EditOrderModal';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { AppleSelect } from './AppleSelect';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned';
 
@@ -71,6 +73,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   const [editModalOrder, setEditModalOrder] = useState<Order | null>(null);
   const [staffOrderOpen, setStaffOrderOpen] = useState(false);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  useScrollLock(deleteAllOpen);
   const [deleteAllScope, setDeleteAllScope] = useState<'all' | 'cancelled'>('all');
   const [deleteAllBusy, setDeleteAllBusy] = useState(false);
 
@@ -384,17 +387,17 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
-          <select
-            className="glass-select"
+          <AppleSelect<'distance' | 'pincode' | 'area'>
             style={{ minWidth: 0, maxWidth: '100%', flex: '1 1 170px' }}
             value={bulkMethod}
-            onChange={(e) => setBulkMethod(e.target.value as 'distance' | 'pincode' | 'area')}
-            aria-label="Bulk assignment strategy"
-          >
-            <option value="distance">By Nearest Distance</option>
-            <option value="pincode">By Pincode Match</option>
-            <option value="area">By Area Name Match</option>
-          </select>
+            onChange={(val) => setBulkMethod(val)}
+            ariaLabel="Bulk assignment strategy"
+            options={[
+              { value: 'distance', label: 'By Nearest Distance' },
+              { value: 'pincode', label: 'By Pincode Match' },
+              { value: 'area', label: 'By Area Name Match' },
+            ]}
+          />
           <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkAssign} disabled={bulkBusy}>
             {bulkBusy ? 'Assigning...' : 'Auto-Assign Unassigned'}
           </button>
@@ -413,19 +416,19 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           />
         </div>
 
-        <select
-          className="glass-select"
+        <AppleSelect<'booked_at' | 'order_code' | 'preferred_date'>
           value={sortBy}
-          onChange={(e) => {
-            setSortBy(e.target.value as 'booked_at' | 'order_code' | 'preferred_date');
+          onChange={(val) => {
+            setSortBy(val);
             setPage(1);
           }}
-          aria-label="Sort by"
-        >
-          <option value="booked_at">Sort: Booked Date</option>
-          <option value="order_code">Sort: Order ID</option>
-          <option value="preferred_date">Sort: Delivery Date</option>
-        </select>
+          ariaLabel="Sort by"
+          options={[
+            { value: 'booked_at', label: 'Sort: Booked Date' },
+            { value: 'order_code', label: 'Sort: Order ID' },
+            { value: 'preferred_date', label: 'Sort: Delivery Date' },
+          ]}
+        />
 
         <button
           type="button"
@@ -436,37 +439,33 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           {sortDir === 'desc' ? 'Newest / High' : 'Oldest / Low'}
         </button>
 
-        <select
-          className="glass-select"
+        <AppleSelect<string>
           value={statusFilter}
-          onChange={(e) => {
+          onChange={(val) => {
             setActiveOnly(false);
-            setStatusFilter(e.target.value);
+            setStatusFilter(val);
             setPage(1);
           }}
-          aria-label="Filter by status"
-        >
-          <option value="">All Statuses</option>
-          {STATUS_FLOW.map((st) => (
-            <option key={st} value={st}>
-              {STATUS_LABELS[st]}
-            </option>
-          ))}
-        </select>
+          ariaLabel="Filter by status"
+          options={[
+            { value: '', label: 'All Statuses' },
+            ...STATUS_FLOW.map((st) => ({ value: st, label: STATUS_LABELS[st] })),
+          ]}
+        />
 
-        <select
-          className="glass-select"
+        <AppleSelect<string>
           value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value);
+          onChange={(val) => {
+            setTypeFilter(val);
             setPage(1);
           }}
-          aria-label="Filter by order type"
-        >
-          <option value="">All Types</option>
-          <option value="home">Home Orders</option>
-          <option value="commercial">Commercial Orders</option>
-        </select>
+          ariaLabel="Filter by order type"
+          options={[
+            { value: '', label: 'All Types' },
+            { value: 'home', label: 'Home Orders' },
+            { value: 'commercial', label: 'Commercial Orders' },
+          ]}
+        />
 
         <button
           type="button"
@@ -572,7 +571,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                           aria-label={`Update status for ${order.order_code}`}
                         >
                           {STATUS_FLOW.map((st) => (
-                            <option key={st} value={st} style={{ background: '#fff', color: '#1d1d1f' }}>
+                            <option key={st} value={st}>
                               {STATUS_LABELS[st]}
                             </option>
                           ))}
@@ -674,7 +673,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                       >
                         {STATUS_FLOW.map((st) => (
-                          <option key={st} value={st} style={{ background: '#fff', color: '#1d1d1f' }}>
+                          <option key={st} value={st}>
                             {STATUS_LABELS[st]}
                           </option>
                         ))}
@@ -865,7 +864,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                     <Trash2 size={20} />
                   </div>
 
-                  <h3 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em', color: '#1d1d1f' }}>
+                  <h3 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
                     Delete {deleteAllScope === 'cancelled' ? 'Cancelled' : 'All'} Orders?
                   </h3>
                   <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.45 }}>
@@ -888,8 +887,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         type="button"
                         className="btn btn-sm"
                         style={{
-                          background: deleteAllScope === 'all' ? '#1d1d1f' : 'transparent',
-                          color: deleteAllScope === 'all' ? '#fff' : '#1d1d1f',
+                          background: deleteAllScope === 'all' ? 'var(--accent-blue)' : 'transparent',
+                          color: deleteAllScope === 'all' ? '#fff' : 'var(--text-primary)',
                           padding: '6px 10px',
                           fontSize: 12,
                         }}
@@ -901,8 +900,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         type="button"
                         className="btn btn-sm"
                         style={{
-                          background: deleteAllScope === 'cancelled' ? '#1d1d1f' : 'transparent',
-                          color: deleteAllScope === 'cancelled' ? '#fff' : '#1d1d1f',
+                          background: deleteAllScope === 'cancelled' ? 'var(--accent-blue)' : 'transparent',
+                          color: deleteAllScope === 'cancelled' ? '#fff' : 'var(--text-primary)',
                           padding: '6px 10px',
                           fontSize: 12,
                         }}

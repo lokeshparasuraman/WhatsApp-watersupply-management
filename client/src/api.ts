@@ -10,8 +10,11 @@ import type {
   OrderStats,
   OrderStatus,
   PaymentTransaction,
+  StockItemRecord,
+  StockMovementRecord,
   SubscriptionRecord,
-  WhatsAppMessage,
+  SupplierOrderRecord,
+  SupplierRecord,
 } from './types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -259,25 +262,6 @@ export const api = {
     });
   },
 
-  getWhatsAppMessages(phone: string) {
-    const qs = phone ? `?phone=${encodeURIComponent(phone)}` : '';
-    return request<{
-      phone: string;
-      messages: WhatsAppMessage[];
-      recentPhones: Array<{ whatsapp_number: string; last_at: string }>;
-    }>(`/api/whatsapp/messages${qs}`);
-  },
-
-  sendWhatsAppMessage(to: string, text: string) {
-    return request<{ id: number; deliveredLive: boolean; to: string; messages: WhatsAppMessage[] }>(
-      '/api/whatsapp/send',
-      {
-        method: 'POST',
-        body: JSON.stringify({ to, text }),
-      }
-    );
-  },
-
   // --- Waters Business Modules ---
   getCustomers(search = '') {
     const qs = search ? `?search=${encodeURIComponent(search)}` : '';
@@ -398,5 +382,136 @@ export const api = {
         body: JSON.stringify({ date, notifyWhatsApp }),
       }
     );
+  },
+
+  // --- Suppliers & Stock Management ---
+  getStock() {
+    return request<{
+      items: StockItemRecord[];
+      summary: { totalSkus: number; totalUnits: number; lowStockCount: number; totalValuation: number };
+      movements: StockMovementRecord[];
+    }>('/api/inventory/stock');
+  },
+
+  createStockItem(payload: {
+    sku: string;
+    item_name: string;
+    category: string;
+    unit: string;
+    quantity_on_hand: number;
+    reorder_level: number;
+    unit_cost: number;
+  }) {
+    return request<{ id: number }>('/api/inventory/stock', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateStockItem(
+    id: number,
+    payload: Partial<{
+      sku: string;
+      item_name: string;
+      category: string;
+      unit: string;
+      quantity_on_hand: number;
+      reorder_level: number;
+      unit_cost: number;
+    }>
+  ) {
+    return request<{ item: StockItemRecord }>(`/api/inventory/stock/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteStockItem(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/inventory/stock/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  adjustStock(id: number, movement_type: string, quantity_delta: number, notes?: string) {
+    return request<{ item: StockItemRecord }>(`/api/inventory/stock/${id}/adjust`, {
+      method: 'POST',
+      body: JSON.stringify({ movement_type, quantity_delta, notes }),
+    });
+  },
+
+  getSuppliers() {
+    return request<{ data: SupplierRecord[] }>('/api/inventory/suppliers');
+  },
+
+  createSupplier(payload: {
+    name: string;
+    contact_name?: string;
+    phone: string;
+    email?: string;
+    area_name?: string;
+    address?: string;
+    notes?: string;
+  }) {
+    return request<{ id: number }>('/api/inventory/suppliers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSupplier(
+    id: number,
+    payload: Partial<{
+      name: string;
+      contact_name: string;
+      phone: string;
+      email: string;
+      area_name: string;
+      address: string;
+      notes: string;
+    }>
+  ) {
+    return request<{ data: SupplierRecord }>(`/api/inventory/suppliers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteSupplier(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/inventory/suppliers/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getSupplierOrders(status?: string) {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ data: SupplierOrderRecord[] }>(`/api/inventory/supplier-orders${qs}`);
+  },
+
+  createSupplierOrder(payload: {
+    supplier_id: number;
+    stock_item_id?: number;
+    item_name?: string;
+    quantity: number;
+    unit_cost: number;
+    expected_date?: string;
+    notes?: string;
+  }) {
+    return request<{ id: number; po_code: string }>('/api/inventory/supplier-orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSupplierOrderStatus(id: number, status: 'ordered' | 'in_transit' | 'received' | 'cancelled') {
+    return request<{ data: SupplierOrderRecord }>(`/api/inventory/supplier-orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  deleteSupplierOrder(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/inventory/supplier-orders/${id}`, {
+      method: 'DELETE',
+    });
   },
 };

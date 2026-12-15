@@ -6,10 +6,10 @@ import type { OrderStats } from './types';
 import { Navbar, type ActiveTab, type NavNavigateOptions } from './components/Navbar';
 import { OwnerDashboard } from './components/OwnerDashboard';
 import { RevenuePage } from './components/RevenuePage';
+import { InventoryHub } from './components/InventoryHub';
 import { IntelligenceHub } from './components/IntelligenceHub';
 import { LedgerCrmHub } from './components/LedgerCrmHub';
 import { DeliveryDashboard } from './components/DeliveryDashboard';
-import { WhatsAppInbox } from './components/WhatsAppInbox';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DeliveryPortal } from './components/DeliveryPortal';
 
@@ -87,6 +87,9 @@ function OwnerApp() {
             />
           )}
           {activeTab === 'revenue' && <RevenuePage onNotify={notify} />}
+          {activeTab === 'inventory' && (
+            <InventoryHub initialSubTab={subTab} onNotify={notify} />
+          )}
           {activeTab === 'intelligence' && (
             <IntelligenceHub initialSubTab={subTab} onNotify={notify} />
           )}
@@ -94,9 +97,6 @@ function OwnerApp() {
             <LedgerCrmHub initialSubTab={subTab} onNotify={notify} />
           )}
           {activeTab === 'delivery' && <DeliveryDashboard onNotify={notify} />}
-          {activeTab === 'whatsapp' && (
-            <WhatsAppInbox onNotify={notify} onOrderOrAlertCreated={refreshAlertBadge} />
-          )}
           {activeTab === 'alerts' && (
             <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />
           )}

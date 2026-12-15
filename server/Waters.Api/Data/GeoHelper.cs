@@ -68,15 +68,27 @@ public static partial class GeoHelper
         return Math.Round(EarthRadiusKm * c, 2);
     }
 
+    public static bool TryNormalizeTenDigitPhone(string? input, out string normalized)
+    {
+        var digits = NonDigitsRegex().Replace((input ?? string.Empty).Trim(), string.Empty);
+        if (digits.Length == 12 && digits.StartsWith("91", StringComparison.Ordinal))
+            digits = digits[2..];
+
+        if (digits.Length != 10)
+        {
+            normalized = string.Empty;
+            return false;
+        }
+
+        normalized = $"+91{digits}";
+        return true;
+    }
+
     public static string NormalizeIndianPhone(string input)
     {
-        var trimmed = (input ?? string.Empty).Trim();
-        var digits = NonDigitsRegex().Replace(trimmed, string.Empty);
-        if (digits.Length == 10)
-            return $"+91{digits}";
-        if (digits.StartsWith("91", StringComparison.Ordinal) && digits.Length == 12)
-            return $"+{digits}";
-        return trimmed;
+        return TryNormalizeTenDigitPhone(input, out var normalized)
+            ? normalized
+            : (input ?? string.Empty).Trim();
     }
 
     public static string ToBhashSmsPhone(string phone)

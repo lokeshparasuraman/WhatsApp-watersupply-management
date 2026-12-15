@@ -358,3 +358,58 @@ public sealed class CustomerUpsertInput
     public double? Lng { get; set; }
     public string PreferredLang { get; set; } = "en";
 }
+
+// --- Suppliers & Stock Management ---
+
+public sealed class CreateSupplierRequest
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("contact_name")] public string? ContactName { get; set; }
+    [JsonPropertyName("phone")] public string? Phone { get; set; }
+    [JsonPropertyName("email")] public string? Email { get; set; }
+    [JsonPropertyName("area_name")] public string? AreaName { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+}
+
+public sealed class CreateStockItemRequest
+{
+    [JsonPropertyName("sku")] public string? Sku { get; set; }
+    [JsonPropertyName("item_name")] public string? ItemName { get; set; }
+    [JsonPropertyName("category")] public string? Category { get; set; }
+    [JsonPropertyName("unit")] public string? Unit { get; set; }
+    [JsonPropertyName("quantity_on_hand")] public int? QuantityOnHand { get; set; }
+    [JsonPropertyName("reorder_level")] public int? ReorderLevel { get; set; }
+    [JsonPropertyName("unit_cost")] public double? UnitCost { get; set; }
+}
+
+public sealed class AdjustStockRequest
+{
+    [JsonPropertyName("movement_type")] public string? MovementType { get; set; }
+    [JsonPropertyName("quantity_delta")] public int QuantityDelta { get; set; }
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+}
+
+public sealed class CreateSupplierOrderRequest
+{
+    [JsonPropertyName("supplier_id")] public long SupplierId { get; set; }
+    [JsonPropertyName("stock_item_id")] public long? StockItemId { get; set; }
+    [JsonPropertyName("item_name")] public string? ItemName { get; set; }
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
+    [JsonPropertyName("expected_date")] public string? ExpectedDate { get; set; }
+    [JsonPropertyName("notes")] public string? Notes { get; set; }
+}
+
+public sealed class UpdateSupplierOrderStatusRequest
+{
+    [JsonPropertyName("status")] public string? Status { get; set; }
+}
+
+public sealed class StockSummary
+{
+    [JsonPropertyName("totalSkus")] public long TotalSkus { get; set; }
+    [JsonPropertyName("totalUnits")] public long TotalUnits { get; set; }
+    [JsonPropertyName("lowStockCount")] public long LowStockCount { get; set; }
+    [JsonPropertyName("totalValuation")] public double TotalValuation { get; set; }
+}

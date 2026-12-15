@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { PhoneCall, X } from 'lucide-react';
 import { api } from '../api';
+import { AppleSelect } from './AppleSelect';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 interface StaffOrderModalProps {
   onClose: () => void;
@@ -10,7 +13,7 @@ interface StaffOrderModalProps {
 export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
   const [orderType, setOrderType] = useState<'home' | 'commercial'>('home');
   const [customerName, setCustomerName] = useState('');
-  const [phone, setPhone] = useState('+91');
+  const [phone, setPhone] = useState('');
   const [canSize, setCanSize] = useState('20L Can');
   const [canCount, setCanCount] = useState(2);
   const [businessName, setBusinessName] = useState('');
@@ -23,16 +26,28 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
   const [preferredTime, setPreferredTime] = useState('09:00 AM - 11:00 AM');
   const [paymentMode, setPaymentMode] = useState('cod');
   const [busy, setBusy] = useState(false);
+  useScrollLock(true);
+
+  const handlePhoneChange = (raw: string) => {
+    let digits = raw.replace(/\D/g, '');
+    if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+    setPhone(digits.slice(0, 10));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (phone.length !== 10) {
+      onCreated('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    const fullPhone = `+91${phone}`;
     setBusy(true);
     try {
       const res = await api.createOrder({
         order_type: orderType,
         customer_name: customerName,
-        whatsapp_number: phone,
-        contact_phone: phone,
+        whatsapp_number: fullPhone,
+        contact_phone: fullPhone,
         can_size: canSize,
         can_count: canCount,
         festival_name: orderType === 'commercial' ? businessName : undefined,
@@ -54,30 +69,34 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="glass-panel-strong modal-content" style={{ maxWidth: 580 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <PhoneCall size={20} color="#0071e3" />
-            <div>
-              <h3 style={{ fontSize: 19, fontWeight: 700 }}>Staff Phone Order Desk</h3>
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+      <form
+        onSubmit={handleSubmit}
+        className="glass-panel-strong modal-content modal-sheet-form"
+        style={{ maxWidth: 560 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-sheet-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <PhoneCall size={19} color="var(--accent-blue)" style={{ flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <h3 style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>Staff Phone Order Desk</h3>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                 Book phone-call orders in seconds with instant WhatsApp receipt
               </p>
             </div>
           </div>
-          <button type="button" className="btn btn-glass btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button type="button" className="apple-theme-btn" onClick={onClose} aria-label="Close">
+            <X size={16} strokeWidth={1.8} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 8 }}>
+        <div className="modal-sheet-body">
+          <div className="modal-pair-row">
             <button
               type="button"
               className={`btn btn-sm ${orderType === 'home' ? 'btn-primary' : 'btn-glass'}`}
-              style={{ flex: 1 }}
               onClick={() => setOrderType('home')}
             >
               Home Order
@@ -85,7 +104,6 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             <button
               type="button"
               className={`btn btn-sm ${orderType === 'commercial' ? 'btn-indigo' : 'btn-glass'}`}
-              style={{ flex: 1 }}
               onClick={() => setOrderType('commercial')}
             >
               Commercial Order
@@ -100,13 +118,21 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
             />
-            <input
-              className="glass-input"
-              required
-              placeholder="Phone (+91...)"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+            <div className="phone-input-wrap">
+              <span className="phone-prefix">+91</span>
+              <input
+                className="glass-input phone-input"
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                required
+                placeholder="10-digit mobile"
+                title="Enter a valid 10-digit mobile number"
+                value={phone}
+                onChange={(e) => handlePhoneChange(e.target.value)}
+              />
+            </div>
           </div>
 
           {orderType === 'commercial' && (
@@ -121,21 +147,27 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
               <input
                 className="glass-input"
                 type="number"
-                min={5}
-                placeholder="Staff / People"
+                min={1}
+                placeholder="People"
                 value={peopleCount}
                 onChange={(e) => setPeopleCount(Number(e.target.value))}
               />
             </div>
           )}
 
-          <div className="modal-two-one-one-col">
-            <select className="glass-select" value={canSize} onChange={(e) => setCanSize(e.target.value)}>
-              <option value="20L Can">20L Can (₹45)</option>
-              <option value="10L Can">10L Can (₹30)</option>
-              <option value="5L Jar">5L Jar (₹25)</option>
-              <option value="1L Case (12)">1L Case x12 (₹120)</option>
-            </select>
+          <AppleSelect<string>
+            value={canSize}
+            onChange={setCanSize}
+            ariaLabel="Can size"
+            options={[
+              { value: '20L Can', label: '20L Can (₹45)' },
+              { value: '10L Can', label: '10L Can (₹30)' },
+              { value: '5L Jar', label: '5L Jar (₹25)' },
+              { value: '1L Case (12)', label: '1L Case x12 (₹120)' },
+            ]}
+          />
+
+          <div className="modal-pair-row">
             <input
               className="glass-input"
               type="number"
@@ -145,12 +177,17 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
               onChange={(e) => setCanCount(Number(e.target.value))}
               placeholder="Qty"
             />
-            <select className="glass-select" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
-              <option value="cod">COD</option>
-              <option value="upi">UPI</option>
-              <option value="wallet">Wallet</option>
-              <option value="credit">Credit</option>
-            </select>
+            <AppleSelect<string>
+              value={paymentMode}
+              onChange={setPaymentMode}
+              ariaLabel="Payment mode"
+              options={[
+                { value: 'cod', label: 'COD' },
+                { value: 'upi', label: 'UPI' },
+                { value: 'wallet', label: 'Wallet' },
+                { value: 'credit', label: 'Credit' },
+              ]}
+            />
           </div>
 
           <input
@@ -161,7 +198,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             onChange={(e) => setAddress(e.target.value)}
           />
 
-          <div className="modal-three-col">
+          <div className="modal-pair-row">
             <input
               className="glass-input"
               required
@@ -176,40 +213,47 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
               value={pincode}
               onChange={(e) => setPincode(e.target.value)}
             />
-            <input
-              className="glass-input"
-              placeholder="Landmark"
-              value={landmark}
-              onChange={(e) => setLandmark(e.target.value)}
-            />
           </div>
 
-          <div className="modal-two-col">
+          <input
+            className="glass-input"
+            placeholder="Landmark (optional)"
+            value={landmark}
+            onChange={(e) => setLandmark(e.target.value)}
+          />
+
+          <div className="modal-pair-row">
             <input
               className="glass-input"
               type="date"
               value={preferredDate}
               onChange={(e) => setPreferredDate(e.target.value)}
             />
-            <select className="glass-select" value={preferredTime} onChange={(e) => setPreferredTime(e.target.value)}>
-              <option>07:00 AM - 09:00 AM</option>
-              <option>09:00 AM - 11:00 AM</option>
-              <option>11:00 AM - 01:00 PM</option>
-              <option>02:00 PM - 04:00 PM</option>
-              <option>04:00 PM - 06:00 PM</option>
-            </select>
+            <AppleSelect<string>
+              value={preferredTime}
+              onChange={setPreferredTime}
+              ariaLabel="Delivery slot"
+              options={[
+                { value: '07:00 AM - 09:00 AM', label: '07:00 AM - 09:00 AM' },
+                { value: '09:00 AM - 11:00 AM', label: '09:00 AM - 11:00 AM' },
+                { value: '11:00 AM - 01:00 PM', label: '11:00 AM - 01:00 PM' },
+                { value: '02:00 PM - 04:00 PM', label: '02:00 PM - 04:00 PM' },
+                { value: '04:00 PM - 06:00 PM', label: '04:00 PM - 06:00 PM' },
+              ]}
+            />
           </div>
+        </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
-            <button type="button" className="btn btn-glass" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? 'Booking...' : 'Confirm & Send WhatsApp'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="modal-sheet-footer">
+          <button type="button" className="btn btn-glass" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={busy || phone.length !== 10}>
+            {busy ? 'Booking...' : 'Confirm & Send WhatsApp'}
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body
   );
 }

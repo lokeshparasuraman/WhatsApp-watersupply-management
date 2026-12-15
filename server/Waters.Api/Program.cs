@@ -1,12 +1,12 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
 using Waters.Api.Data;
 using Waters.Api.Hubs;
+using Waters.Api.Security;
 using Waters.Api.Services;
 
-EnvLoader.LoadDotEnvFiles();
+LoadLocalEnv();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,17 +20,13 @@ else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URL
     builder.WebHost.UseUrls("http://localhost:4000");
 }
 
-// Hide Kestrel server banner
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
-var connectionString = EnvLoader.ResolveConnectionString(builder.Configuration);
+var connectionString = BuildPostgresConnectionString(builder.Configuration);
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<IWatersRepository, PostgresWatersRepository>();
-builder.Services.AddHttpClient("BhashSms", client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(15);
-});
+builder.Services.AddHttpClient("BhashSms", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
 builder.Services.AddSingleton<IWhatsAppService, WhatsAppService>();
@@ -43,7 +39,6 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Strict CORS configuration (override via ALLOWED_ORIGINS comma-separated env var)
 var allowedOriginsRaw = Environment.GetEnvironmentVariable("ALLOWED_ORIGINS");
 var allowedOrigins = !string.IsNullOrWhiteSpace(allowedOriginsRaw)
     ? allowedOriginsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -58,7 +53,6 @@ builder.Services.AddCors(options =>
               .AllowCredentials());
 });
 
-// Rate limiting: global protection + strict OTP auth bucket
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -97,8 +91,8 @@ var app = builder.Build();
 
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Waters.Startup");
 await PostgresSchemaInitializer.InitializeAsync(connectionString, logger);
+await DemoLogin.EnsureDemoAgentAsync(connectionString, logger);
 
-// Never leak stack traces or SQL internals in error responses
 app.UseExceptionHandler(errApp =>
 {
     errApp.Run(async context =>
@@ -106,9 +100,7 @@ app.UseExceptionHandler(errApp =>
         var ex = context.Features.Get<IExceptionHandlerFeature>()?.Error;
         var log = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Waters.Errors");
         if (ex is not null)
-        {
             log.LogError(ex, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
-        }
 
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
@@ -116,7 +108,6 @@ app.UseExceptionHandler(errApp =>
     });
 });
 
-// Security headers middleware
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -126,9 +117,7 @@ app.Use(async (context, next) =>
     headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
     headers["X-XSS-Protection"] = "0";
     if (context.Request.IsHttps)
-    {
         headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
-    }
     await next();
 });
 
@@ -146,3 +135,75 @@ app.MapHub<WatersHub>(WatersHub.HubRoute);
 
 Console.WriteLine($"Waters API (PostgreSQL + SignalR) listening on {string.Join(", ", app.Urls.Count > 0 ? app.Urls : new[] { "http://localhost:4000" })}");
 app.Run();
+
+static void LoadLocalEnv()
+{
+    var cwd = Directory.GetCurrentDirectory();
+    var files = new[] { Path.Combine(cwd, ".env"), Path.Combine(cwd, "server", ".env"), Path.GetFullPath(Path.Combine(cwd, "..", ".env")) };
+    foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists))
+    {
+        foreach (var raw in File.ReadAllLines(file))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            var eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = line[..eq].Trim();
+            var val = line[(eq + 1)..].Trim().Trim('"', '\'');
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+                Environment.SetEnvironmentVariable(key, val);
+        }
+    }
+}
+
+static string BuildPostgresConnectionString(IConfiguration config)
+{
+    var raw = (Environment.GetEnvironmentVariable("DATABASE_URL")
+               ?? config.GetConnectionString("DefaultConnection")
+               ?? "Host=localhost;Port=5432;Database=waters;Username=postgres;Password=postgres").Trim();
+
+    NpgsqlConnectionStringBuilder csb;
+    if (raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        var uri = new Uri(raw);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        csb = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = uri.AbsolutePath.TrimStart('/'),
+            Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : "postgres",
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        };
+        foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('=', 2);
+            if (kv.Length != 2) continue;
+            var k = Uri.UnescapeDataString(kv[0]).Trim().ToLowerInvariant();
+            var v = Uri.UnescapeDataString(kv[1]).Trim();
+            if (k == "sslmode" && Enum.TryParse<SslMode>(v, true, out var m)) csb.SslMode = m;
+            else if (k == "channel_binding" && Enum.TryParse<ChannelBinding>(v, true, out var cb)) csb.ChannelBinding = cb;
+        }
+    }
+    else
+    {
+        csb = new NpgsqlConnectionStringBuilder(raw);
+    }
+
+    csb.Pooling = true;
+    csb.MinPoolSize = 2;
+    csb.MaxPoolSize = 50;
+    csb.Timeout = 15;
+    csb.CommandTimeout = 30;
+    csb.IncludeErrorDetail = false;
+    csb.ApplicationName = "Waters.Api";
+
+    var isLocal = string.IsNullOrWhiteSpace(csb.Host) ||
+                  csb.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                  csb.Host is "127.0.0.1" or "::1";
+    if (!isLocal && csb.SslMode is SslMode.Prefer or SslMode.Disable)
+        csb.SslMode = SslMode.Require;
+
+    return csb.ConnectionString;
+}

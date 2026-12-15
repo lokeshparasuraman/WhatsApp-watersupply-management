@@ -17,6 +17,7 @@ import {
 import { api } from '../api';
 import { STATUS_LABELS, type DeliveryAgent, type Order, type OrderStatus } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 export type DeliveryFilterTab = 'pending' | 'all' | 'delivered';
 
@@ -66,6 +67,7 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
   const [emptyCansDraft, setEmptyCansDraft] = useState<Record<number, number>>({});
   const [cashDraft, setCashDraft] = useState<Record<number, number>>({});
   const [activeOrderModal, setActiveOrderModal] = useState<Order | null>(null);
+  useScrollLock(activeOrderModal !== null);
 
   const loadAgents = useCallback(async () => {
     const res = await api.getAgents(selectedDate);

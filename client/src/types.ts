@@ -91,16 +91,6 @@ export interface CustomerAlert {
   resolved_at: string | null;
 }
 
-export interface WhatsAppMessage {
-  id: number;
-  whatsapp_number: string;
-  direction: 'inbound' | 'outbound';
-  body: string;
-  message_type: 'chat' | 'status_update' | 'alert_reply';
-  order_code: string | null;
-  created_at: string;
-}
-
 export interface CustomerRecord {
   id: number;
   whatsapp_number: string;
@@ -161,6 +151,62 @@ export interface PaymentTransaction {
   status: string;
   agent_name?: string | null;
   created_at: string;
+}
+
+export interface SupplierRecord {
+  id: number;
+  name: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  area_name: string;
+  address: string;
+  notes: string;
+  active: number;
+  total_orders: number;
+  total_spend: number;
+  created_at: string;
+}
+
+export interface StockItemRecord {
+  id: number;
+  sku: string;
+  item_name: string;
+  category: 'filled_cans' | 'empty_cans' | 'jars' | 'cases' | 'accessories';
+  unit: string;
+  quantity_on_hand: number;
+  reorder_level: number;
+  unit_cost: number;
+  updated_at: string;
+}
+
+export interface StockMovementRecord {
+  id: number;
+  stock_item_id: number;
+  item_name: string;
+  movement_type: 'restock' | 'dispatch' | 'return' | 'damaged' | 'adjustment';
+  quantity_delta: number;
+  reference_code: string | null;
+  notes: string;
+  created_at: string;
+}
+
+export interface SupplierOrderRecord {
+  id: number;
+  po_code: string;
+  supplier_id: number;
+  supplier_name: string;
+  supplier_phone: string;
+  stock_item_id: number | null;
+  item_name: string;
+  quantity: number;
+  unit_cost: number;
+  total_cost: number;
+  status: 'ordered' | 'in_transit' | 'received' | 'cancelled';
+  expected_date: string;
+  notes: string;
+  created_at: string;
+  received_at: string | null;
 }
 
 export interface AgentRoutePlan {

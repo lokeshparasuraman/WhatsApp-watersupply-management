@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, X } from 'lucide-react';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 export interface PillTabItem<T extends string> {
   id: T;
@@ -103,6 +104,8 @@ export function SlidingPillTabs<T extends string>({
     return () => window.removeEventListener('keydown', onKey);
   }, [popupOpen]);
 
+  useScrollLock(popupOpen && usePopup);
+
   const activeItem = items.find((i) => i.id === value) ?? items[0];
 
   if (usePopup && activeItem) {
@@ -136,7 +139,7 @@ export function SlidingPillTabs<T extends string>({
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="apple-center-popup-header">
-                  <span style={{ fontWeight: 700, fontSize: 15, color: '#1d1d1f' }}>{ariaLabel}</span>
+                  <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text-primary)' }}>{ariaLabel}</span>
                   <button
                     type="button"
                     className="apple-center-popup-close"

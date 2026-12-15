@@ -206,3 +206,63 @@ public sealed class AgentOtpRecord
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+public sealed class SupplierRecord
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("contact_name")] public string ContactName { get; set; } = string.Empty;
+    [JsonPropertyName("phone")] public string Phone { get; set; } = string.Empty;
+    [JsonPropertyName("email")] public string Email { get; set; } = string.Empty;
+    [JsonPropertyName("area_name")] public string AreaName { get; set; } = string.Empty;
+    [JsonPropertyName("address")] public string Address { get; set; } = string.Empty;
+    [JsonPropertyName("notes")] public string Notes { get; set; } = string.Empty;
+    [JsonPropertyName("active")] public int Active { get; set; } = 1;
+    [JsonPropertyName("total_orders")] public long TotalOrders { get; set; }
+    [JsonPropertyName("total_spend")] public double TotalSpend { get; set; }
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+}
+
+public sealed class StockItemRecord
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("sku")] public string Sku { get; set; } = string.Empty;
+    [JsonPropertyName("item_name")] public string ItemName { get; set; } = string.Empty;
+    [JsonPropertyName("category")] public string Category { get; set; } = "filled_cans";
+    [JsonPropertyName("unit")] public string Unit { get; set; } = "cans";
+    [JsonPropertyName("quantity_on_hand")] public int QuantityOnHand { get; set; }
+    [JsonPropertyName("reorder_level")] public int ReorderLevel { get; set; }
+    [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = string.Empty;
+}
+
+public sealed class SupplierOrderRecord
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("po_code")] public string PoCode { get; set; } = string.Empty;
+    [JsonPropertyName("supplier_id")] public long SupplierId { get; set; }
+    [JsonPropertyName("supplier_name")] public string SupplierName { get; set; } = string.Empty;
+    [JsonPropertyName("supplier_phone")] public string SupplierPhone { get; set; } = string.Empty;
+    [JsonPropertyName("stock_item_id")] public long? StockItemId { get; set; }
+    [JsonPropertyName("item_name")] public string ItemName { get; set; } = string.Empty;
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
+    [JsonPropertyName("total_cost")] public double TotalCost { get; set; }
+    [JsonPropertyName("status")] public string Status { get; set; } = "ordered";
+    [JsonPropertyName("expected_date")] public string ExpectedDate { get; set; } = string.Empty;
+    [JsonPropertyName("notes")] public string Notes { get; set; } = string.Empty;
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("received_at")] public string? ReceivedAt { get; set; }
+}
+
+public sealed class StockMovementRecord
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("stock_item_id")] public long StockItemId { get; set; }
+    [JsonPropertyName("item_name")] public string ItemName { get; set; } = string.Empty;
+    [JsonPropertyName("movement_type")] public string MovementType { get; set; } = "restock";
+    [JsonPropertyName("quantity_delta")] public int QuantityDelta { get; set; }
+    [JsonPropertyName("reference_code")] public string? ReferenceCode { get; set; }
+    [JsonPropertyName("notes")] public string Notes { get; set; } = string.Empty;
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+}

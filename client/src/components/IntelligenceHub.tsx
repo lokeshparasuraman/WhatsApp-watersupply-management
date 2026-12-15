@@ -17,6 +17,7 @@ import {
 import { api } from '../api';
 import type { AgentRoutePlan, DeliveryAgent, OrderCluster } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { AppleSelect } from './AppleSelect';
 
 type IntelSubTab = 'clusters' | 'routes' | 'forecast';
 
@@ -175,17 +176,17 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
               />
 
               {clusterMode === 'distance' && (
-                <select
-                  className="glass-select"
+                <AppleSelect<number>
                   value={radiusKm}
-                  onChange={(e) => setRadiusKm(Number(e.target.value))}
-                  aria-label="Proximity radius"
-                >
-                  <option value={2}>Within 2 km radius</option>
-                  <option value={3}>Within 3 km radius</option>
-                  <option value={5}>Within 5 km radius</option>
-                  <option value={8}>Within 8 km radius</option>
-                </select>
+                  onChange={(val) => setRadiusKm(val)}
+                  ariaLabel="Proximity radius"
+                  options={[
+                    { value: 2, label: 'Within 2 km radius' },
+                    { value: 3, label: 'Within 3 km radius' },
+                    { value: 5, label: 'Within 5 km radius' },
+                    { value: 8, label: 'Within 8 km radius' },
+                  ]}
+                />
               )}
 
               <button
@@ -265,23 +266,21 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                         On-Demand Partner (Recommended: {cluster.recommendedAgentName || 'Any'})
                       </label>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                        <select
-                          className="glass-select"
+                        <AppleSelect<number>
                           style={{ flex: '1 1 170px', minWidth: 0, maxWidth: '100%' }}
                           value={selectedAgentId}
-                          onChange={(e) =>
+                          ariaLabel="Select delivery partner"
+                          onChange={(val) =>
                             setClusterAgentPick((prev) => ({
                               ...prev,
-                              [cluster.clusterId]: Number(e.target.value),
+                              [cluster.clusterId]: val,
                             }))
                           }
-                        >
-                          {agents.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name} ({a.pending_today} active)
-                            </option>
-                          ))}
-                        </select>
+                          options={agents.map((a) => ({
+                            value: a.id,
+                            label: `${a.name} (${a.pending_today} active)`,
+                          }))}
+                        />
                         <button
                           type="button"
                           className="btn btn-primary btn-sm"

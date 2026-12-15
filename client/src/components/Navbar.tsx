@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Droplets, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Droplets, Moon, Sun, X } from 'lucide-react';
+import { useScrollLock } from '../hooks/useScrollLock';
+import { useTheme } from '../hooks/useTheme';
 
-export type ActiveTab = 'owner' | 'revenue' | 'intelligence' | 'ledger' | 'delivery' | 'whatsapp' | 'alerts';
+export type ActiveTab = 'owner' | 'revenue' | 'inventory' | 'intelligence' | 'ledger' | 'delivery' | 'alerts';
 
 export interface NavNavigateOptions {
   tab: ActiveTab;
@@ -76,6 +78,26 @@ const NAV_CONFIG: NavItemConfig[] = [
         links: [
           { label: 'Paid vs Pending Revenue', tab: 'revenue' },
           { label: 'Daily Reconciliation', tab: 'ledger', subTab: 'finance' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'inventory',
+    label: 'Stock & Suppliers',
+    primaryEyebrow: 'Inventory & Procurement',
+    primaryLinks: [
+      { label: 'Stock Management', tab: 'inventory', subTab: 'stock' },
+      { label: 'Supplier Orders List', tab: 'inventory', subTab: 'po' },
+      { label: 'Suppliers Directory', tab: 'inventory', subTab: 'suppliers' },
+    ],
+    secondaryColumns: [
+      {
+        eyebrow: 'Stock Control',
+        links: [
+          { label: 'Low Stock Alerts', tab: 'inventory', subTab: 'stock' },
+          { label: 'Receive Purchase Orders', tab: 'inventory', subTab: 'po' },
+          { label: 'Stock Movement Ledger', tab: 'inventory', subTab: 'stock' },
         ],
       },
     ],
@@ -164,27 +186,6 @@ const NAV_CONFIG: NavItemConfig[] = [
     ],
   },
   {
-    id: 'whatsapp',
-    label: 'WhatsApp',
-    primaryEyebrow: 'Customer WhatsApp Bot',
-    primaryLinks: [
-      { label: 'Live WhatsApp Inbox', tab: 'whatsapp' },
-      { label: 'Home & Commercial Orders', tab: 'whatsapp' },
-      { label: 'Active Orders & Cancel', tab: 'whatsapp' },
-      { label: 'Tamil & English Menus', tab: 'whatsapp' },
-    ],
-    secondaryColumns: [
-      {
-        eyebrow: 'Automated Messages',
-        links: [
-          { label: 'Order Confirmation', tab: 'whatsapp' },
-          { label: 'Live ETA & Transit Updates', tab: 'whatsapp' },
-          { label: 'Delivered GST Receipt', tab: 'whatsapp' },
-        ],
-      },
-    ],
-  },
-  {
     id: 'alerts',
     label: 'Alerts',
     primaryEyebrow: 'Support & Alerts',
@@ -197,7 +198,6 @@ const NAV_CONFIG: NavItemConfig[] = [
       {
         eyebrow: 'Quick Support',
         links: [
-          { label: 'Open WhatsApp Inbox', tab: 'whatsapp' },
           { label: 'View Order Statuses', tab: 'owner', subTab: 'all' },
         ],
       },
@@ -209,6 +209,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
   const [hoveredId, setHoveredId] = useState<ActiveTab | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drilledId, setDrilledId] = useState<ActiveTab | null>(null);
+  const { theme, toggleTheme } = useTheme();
 
   const hoveredConfig = NAV_CONFIG.find((n) => n.id === hoveredId) ?? null;
   const drilledConfig = NAV_CONFIG.find((n) => n.id === drilledId) ?? null;
@@ -226,16 +227,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(() => {
-    if (mobileOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [mobileOpen]);
+  useScrollLock(mobileOpen);
 
   const closeMobile = () => {
     setMobileOpen(false);
@@ -294,6 +286,17 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
                 </button>
               );
             })}
+            <button
+              type="button"
+              role="menuitem"
+              className="apple-nav-link apple-nav-icon-btn"
+              onMouseEnter={() => setHoveredId(null)}
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+            >
+              {theme === 'dark' ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
+            </button>
           </div>
 
           <div className="apple-nav-actions" onMouseEnter={() => setHoveredId(null)}>
@@ -395,6 +398,24 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
                       <ChevronRight size={20} className="apple-fs-chevron" />
                     </button>
                   ))}
+
+                  <div className="apple-fs-eyebrow" style={{ marginTop: 26 }}>
+                    Appearance
+                  </div>
+                  <button
+                    type="button"
+                    className="apple-fs-item"
+                    style={{
+                      fontSize: 21,
+                      transitionDelay: mobileOpen ? `${60 + NAV_CONFIG.length * 35}ms` : '0ms',
+                    }}
+                    onClick={toggleTheme}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      {theme === 'dark' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
+                      <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                    </span>
+                  </button>
                 </div>
 
                 {/* Pane 2: Drilled Sub-Menu */}

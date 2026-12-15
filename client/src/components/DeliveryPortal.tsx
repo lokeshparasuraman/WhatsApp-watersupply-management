@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, KeyRound, LogOut, Phone, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, KeyRound, LogOut, Moon, Phone, ShieldCheck, Sun, X } from 'lucide-react';
 import { api } from '../api';
 import type { DeliveryAgent } from '../types';
 import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
+import { useScrollLock } from '../hooks/useScrollLock';
+import { useTheme } from '../hooks/useTheme';
 
 const TOKEN_STORAGE_KEY = 'waters_delivery_token';
 
@@ -46,6 +48,7 @@ const DRIVER_NAV: DriverNavItem[] = [
 ];
 
 export function DeliveryPortal() {
+  const { theme, toggleTheme } = useTheme();
   const [agent, setAgent] = useState<DeliveryAgent | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [filterTab, setFilterTab] = useState<DeliveryFilterTab>('pending');
@@ -62,6 +65,8 @@ export function DeliveryPortal() {
   const [toast, setToast] = useState<string | null>(null);
 
   const otpRefs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useScrollLock(Boolean(agent) && mobileMenuOpen);
 
   useEffect(() => {
     if (!toast) return;
@@ -88,13 +93,25 @@ export function DeliveryPortal() {
       .finally(() => setCheckingSession(false));
   }, []);
 
+  const handlePhoneInput = (raw: string) => {
+    let digits = raw.replace(/\D/g, '');
+    if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
+    setPhone(digits.slice(0, 10));
+  };
+
   const handleRequestOtp = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    const digits = phone.replace(/\D/g, '');
+    const tenDigits = digits.length > 10 && digits.startsWith('91') ? digits.slice(2, 12) : digits.slice(0, 10);
+    if (tenDigits.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
-      const res = await api.requestAgentOtp(phone);
-      setPhone(res.phone);
+      const res = await api.requestAgentOtp(tenDigits);
+      setPhone(tenDigits);
       setAgentPreviewName(res.agentName);
       setOtpDigits(['', '', '', '', '', '']);
       setStep('otp');
@@ -232,6 +249,17 @@ export function DeliveryPortal() {
                   <span>{item.label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                role="menuitem"
+                className="apple-nav-link apple-nav-icon-btn"
+                onMouseEnter={() => setHoveredNav(null)}
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+              >
+                {theme === 'dark' ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
+              </button>
             </div>
 
             <div className="apple-nav-actions" onMouseEnter={() => setHoveredNav(null)}>
@@ -279,7 +307,7 @@ export function DeliveryPortal() {
                   </div>
                   <div className="apple-megamenu-col">
                     <div className="apple-megamenu-eyebrow">Partner Details</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: '#1d1d1f' }}>{agent.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>{agent.name}</div>
                     <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{agent.vehicle_info}</div>
                     <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{agent.phone}</div>
                   </div>
@@ -321,7 +349,25 @@ export function DeliveryPortal() {
                     </button>
                   ))}
 
-                  <div className="apple-fs-eyebrow" style={{ marginTop: 28 }}>
+                  <div className="apple-fs-eyebrow" style={{ marginTop: 26 }}>
+                    Appearance
+                  </div>
+                  <button
+                    type="button"
+                    className="apple-fs-item"
+                    style={{
+                      fontSize: 21,
+                      transitionDelay: mobileMenuOpen ? `${60 + DRIVER_NAV.length * 35}ms` : '0ms',
+                    }}
+                    onClick={toggleTheme}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      {theme === 'dark' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
+                      <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                    </span>
+                  </button>
+
+                  <div className="apple-fs-eyebrow" style={{ marginTop: 20 }}>
                     Account
                   </div>
                   <button
@@ -366,7 +412,17 @@ export function DeliveryPortal() {
   // LOGIN SCREEN — APPLE LIQUID GLASS PHONE + OTP SIGN-IN
   return (
     <div className="delivery-auth-shell">
-      <div className="glass-panel-strong delivery-auth-card apple-view-fade">
+      <div className="glass-panel-strong delivery-auth-card apple-view-fade" style={{ position: 'relative' }}>
+        <button
+          type="button"
+          className="apple-nav-icon-btn"
+          style={{ position: 'absolute', top: 18, right: 18, padding: '6px 10px', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {theme === 'dark' ? <Sun size={15} strokeWidth={1.75} /> : <Moon size={15} strokeWidth={1.75} />}
+          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', marginBottom: 26 }}>
           <div
             style={{
@@ -414,19 +470,23 @@ export function DeliveryPortal() {
 
         {step === 'phone' ? (
           <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ position: 'relative' }}>
-              <Phone
-                size={16}
-                style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}
-              />
+            <div className="phone-input-wrap">
+              <span className="phone-prefix" style={{ gap: 5 }}>
+                <Phone size={14} />
+                +91
+              </span>
               <input
                 type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
                 required
                 className="glass-input"
-                style={{ width: '100%', paddingLeft: 44, paddingTop: 13, paddingBottom: 13, fontSize: 15 }}
-                placeholder="+91 98450 11101"
+                style={{ width: '100%', paddingLeft: 78, paddingTop: 13, paddingBottom: 13, fontSize: 15 }}
+                placeholder="10-digit mobile number"
+                title="Enter a valid 10-digit mobile number"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => handlePhoneInput(e.target.value)}
               />
             </div>
 
@@ -434,7 +494,7 @@ export function DeliveryPortal() {
               type="submit"
               className="btn btn-primary"
               style={{ width: '100%', padding: '13px 20px', fontSize: 15 }}
-              disabled={busy}
+              disabled={busy || phone.length !== 10}
             >
               <KeyRound size={16} />
               {busy ? 'Sending OTP...' : 'Send OTP'}

@@ -58,7 +58,7 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
     transactions: PaymentTransaction[];
   } | null>(null);
 
-  const [newLead, setNewLead] = useState({ name: '', phone: '+91', area_name: 'Indiranagar', pincode: '560038', notes: '' });
+  const [newLead, setNewLead] = useState({ name: '', phone: '', area_name: 'Indiranagar', pincode: '560038', notes: '' });
 
   const loadAll = useCallback(async () => {
     try {
@@ -109,9 +109,13 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
 
   const handleAddLead = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.createLead(newLead);
+    if (newLead.phone.length !== 10) {
+      onNotify('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    await api.createLead({ ...newLead, phone: `+91${newLead.phone}` });
     onNotify(`Field lead "${newLead.name}" captured with GPS coordinates!`);
-    setNewLead({ name: '', phone: '+91', area_name: 'Indiranagar', pincode: '560038', notes: '' });
+    setNewLead({ name: '', phone: '', area_name: 'Indiranagar', pincode: '560038', notes: '' });
     await loadAll();
   };
 
@@ -434,14 +438,25 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
               value={newLead.name}
               onChange={(e) => setNewLead({ ...newLead, name: e.target.value })}
             />
-            <input
-              className="glass-input"
-              style={{ flex: '1 1 140px', minWidth: 0, width: '100%' }}
-              required
-              placeholder="Phone (+91...)"
-              value={newLead.phone}
-              onChange={(e) => setNewLead({ ...newLead, phone: e.target.value })}
-            />
+            <div className="phone-input-wrap" style={{ flex: '1 1 160px', minWidth: 0, width: '100%' }}>
+              <span className="phone-prefix">+91</span>
+              <input
+                className="glass-input phone-input"
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                required
+                placeholder="10-digit mobile"
+                title="Enter a valid 10-digit mobile number"
+                value={newLead.phone}
+                onChange={(e) => {
+                  let d = e.target.value.replace(/\D/g, '');
+                  if (d.length > 10 && d.startsWith('91')) d = d.slice(2);
+                  setNewLead({ ...newLead, phone: d.slice(0, 10) });
+                }}
+              />
+            </div>
             <input
               className="glass-input"
               style={{ flex: '1 1 130px', minWidth: 0, width: '100%' }}

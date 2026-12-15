@@ -88,6 +88,17 @@ public sealed class OrdersController : ControllerBase
             return BadRequest(new { error = "Customer name, phone, address, area, and pincode are required." });
         }
 
+        if (!GeoHelper.TryNormalizeTenDigitPhone(body.WhatsappNumber, out var normalizedWhatsapp))
+            return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
+
+        var contactPhone = string.IsNullOrWhiteSpace(body.ContactPhone)
+            ? normalizedWhatsapp
+            : (GeoHelper.TryNormalizeTenDigitPhone(body.ContactPhone, out var normalizedContact)
+                ? normalizedContact
+                : null);
+        if (contactPhone is null)
+            return BadRequest(new { error = "Please enter a valid 10-digit contact mobile number." });
+
         var orderType = body.OrderType == "commercial" ? "commercial" : "home";
         var canSize = string.IsNullOrWhiteSpace(body.CanSize) ? "20L Can" : body.CanSize;
         var canCount = Math.Max(1, body.CanCount ?? 2);
@@ -98,9 +109,6 @@ public sealed class OrdersController : ControllerBase
         var preferredTime = string.IsNullOrWhiteSpace(body.PreferredTime)
             ? "09:00 AM - 11:00 AM"
             : body.PreferredTime;
-        var contactPhone = string.IsNullOrWhiteSpace(body.ContactPhone)
-            ? body.WhatsappNumber
-            : body.ContactPhone;
 
         var coords = GeoHelper.ResolveCoordinates(body.AreaName, body.Pincode);
         var unitPrice = PricingHelper.GetCanUnitPrice(canSize);
@@ -111,7 +119,7 @@ public sealed class OrdersController : ControllerBase
         var record = new OrderRecord
         {
             OrderType = orderType,
-            WhatsappNumber = body.WhatsappNumber,
+            WhatsappNumber = normalizedWhatsapp,
             ContactPhone = contactPhone,
             CustomerName = body.CustomerName,
             CanSize = canSize,
@@ -140,7 +148,7 @@ public sealed class OrdersController : ControllerBase
 
         await _repo.UpsertCustomerAsync(new CustomerUpsertInput
         {
-            WhatsappNumber = body.WhatsappNumber,
+            WhatsappNumber = normalizedWhatsapp,
             Name = body.CustomerName,
             Address = body.Address,
             AreaName = body.AreaName,
@@ -155,7 +163,7 @@ public sealed class OrdersController : ControllerBase
             await _repo.InsertPaymentTransactionAsync(new PaymentTransactionRecord
             {
                 OrderCode = orderCode,
-                WhatsappNumber = body.WhatsappNumber,
+                WhatsappNumber = normalizedWhatsapp,
                 CustomerName = body.CustomerName,
                 Amount = totalAmount,
                 PaymentMode = paymentMode,
@@ -167,7 +175,7 @@ public sealed class OrdersController : ControllerBase
         await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
         {
             OrderCode = orderCode,
-            WhatsappNumber = body.WhatsappNumber,
+            WhatsappNumber = normalizedWhatsapp,
             ContactPhone = contactPhone,
             CustomerName = body.CustomerName,
             CanSize = canSize,
@@ -269,7 +277,12 @@ public sealed class OrdersController : ControllerBase
             : existing.OrderType;
 
         var customerName = !string.IsNullOrWhiteSpace(body?.CustomerName) ? body.CustomerName.Trim() : existing.CustomerName;
-        var contactPhone = !string.IsNullOrWhiteSpace(body?.ContactPhone) ? body.ContactPhone.Trim() : existing.ContactPhone;
+        var contactPhone = existing.ContactPhone;
+        if (!string.IsNullOrWhiteSpace(body?.ContactPhone))
+        {
+            if (!GeoHelper.TryNormalizeTenDigitPhone(body.ContactPhone, out contactPhone))
+                return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
+        }
         var canSize = !string.IsNullOrWhiteSpace(body?.CanSize) ? body.CanSize : existing.CanSize;
         var canCount = body?.CanCount is not null ? Math.Max(1, body.CanCount.Value) : existing.CanCount;
         var businessName = orderType == "commercial"

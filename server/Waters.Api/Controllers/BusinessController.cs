@@ -202,12 +202,15 @@ public sealed class BusinessController : ControllerBase
             return BadRequest(new { error = "Name, phone, and area name are required." });
         }
 
+        if (!GeoHelper.TryNormalizeTenDigitPhone(body.Phone, out var normalizedPhone))
+            return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
+
         var pincode = body.Pincode ?? string.Empty;
         var coords = GeoHelper.ResolveCoordinates(body.AreaName, pincode);
         var id = await _repo.CreateLeadAsync(new LeadRecord
         {
             Name = body.Name,
-            Phone = body.Phone,
+            Phone = normalizedPhone,
             AreaName = body.AreaName,
             Pincode = pincode,
             Address = body.Address ?? string.Empty,

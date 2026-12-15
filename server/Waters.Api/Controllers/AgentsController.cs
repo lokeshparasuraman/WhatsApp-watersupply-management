@@ -30,11 +30,10 @@ public sealed class AgentsController : ControllerBase
     public async Task<IActionResult> RequestOtp([FromBody] RequestOtpRequest? body)
     {
         var rawPhone = (body?.Phone ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(rawPhone))
-            return BadRequest(new { error = "Please enter your registered mobile number." });
+        if (!GeoHelper.TryNormalizeTenDigitPhone(rawPhone, out var normalized))
+            return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
 
-        var normalized = GeoHelper.NormalizeIndianPhone(rawPhone);
-        var withoutCountry = normalized.StartsWith("+91", StringComparison.Ordinal) ? normalized[3..] : normalized;
+        var withoutCountry = normalized[3..];
         var agent = await _repo.FindActiveAgentByPhoneAsync(normalized, withoutCountry);
         if (agent is null || agent.Active == 0)
             return NotFound(new { error = "Mobile number is not registered as an active Delivery Partner." });
@@ -48,13 +47,17 @@ public sealed class AgentsController : ControllerBase
             });
         }
 
-        var otp = SecurityHelper.GenerateNumericOtp(6);
+        var otp = DemoLogin.IsDemoPhone(agent.Phone) ? DemoLogin.Otp : SecurityHelper.GenerateNumericOtp(6);
         var otpHash = SecurityHelper.HashOtp(agent.Phone, otp);
         var now = DateTimeOffset.UtcNow;
         var expiresAt = now.Add(OtpValidity);
 
         await _repo.UpsertAgentOtpAsync(agent.Phone, otpHash, expiresAt, now);
-        var (_, deliveredLive) = await _whatsApp.SendDeliveryOtpWhatsAppAsync(agent.Phone, otp);
+        var deliveredLive = false;
+        if (!DemoLogin.IsDemoPhone(agent.Phone))
+        {
+            (_, deliveredLive) = await _whatsApp.SendDeliveryOtpWhatsAppAsync(agent.Phone, otp);
+        }
 
         await _repo.LogAuditAsync(
             actor: agent.Phone,
@@ -81,10 +84,8 @@ public sealed class AgentsController : ControllerBase
         var rawPhone = (body?.Phone ?? string.Empty).Trim();
         var otp = (body?.Otp ?? string.Empty).Trim();
 
-        if (string.IsNullOrEmpty(rawPhone) || otp.Length != 6 || !otp.All(char.IsDigit))
-            return BadRequest(new { error = "Enter your phone number and 6-digit OTP." });
-
-        var normalized = GeoHelper.NormalizeIndianPhone(rawPhone);
+        if (!GeoHelper.TryNormalizeTenDigitPhone(rawPhone, out var normalized) || otp.Length != 6 || !otp.All(char.IsDigit))
+            return BadRequest(new { error = "Enter a valid 10-digit mobile number and 6-digit OTP." });
         var record = await _repo.GetAgentOtpAsync(normalized);
         if (record is null)
             return Unauthorized(new { error = "Invalid OTP. Please request a new code." });

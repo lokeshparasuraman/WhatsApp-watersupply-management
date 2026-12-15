@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Compass, Hash, MapPin, UserCheck, X } from 'lucide-react';
 import type { AssignmentMethod, DeliveryAgent, Order } from '../types';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 interface AssignModalProps {
   order: Order;
@@ -45,6 +47,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
   const [method, setMethod] = useState<AssignmentMethod>('pincode');
   const [selectedAgentId, setSelectedAgentId] = useState<number>(order.assigned_agent_id || agents[0]?.id || 1);
   const [busy, setBusy] = useState(false);
+  useScrollLock(true);
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -56,7 +59,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div className="glass-panel-strong modal-content" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -84,7 +87,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
                 style={{
                   padding: 14,
                   textAlign: 'left',
-                  background: active ? 'rgba(0, 113, 227, 0.13)' : 'rgba(255, 255, 255, 0.56)',
+                  background: active ? 'var(--accent-sky-soft)' : 'var(--glass-bg-subtle)',
                   boxShadow: active
                     ? '0 0 0 2px rgba(0, 113, 227, 0.35), 0 8px 20px rgba(0, 113, 227, 0.12)'
                     : undefined,
@@ -120,7 +123,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       textAlign: 'left',
-                      background: picked ? 'rgba(0, 113, 227, 0.12)' : 'rgba(255, 255, 255, 0.6)',
+                      background: picked ? 'var(--accent-sky-soft)' : 'var(--glass-bg-subtle)',
                     }}
                   >
                     <div>
@@ -137,7 +140,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div className="modal-actions">
           <button type="button" className="btn btn-glass" onClick={onClose}>
             Cancel
           </button>
@@ -146,6 +149,7 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -86,4 +86,21 @@ public interface IWatersRepository
 
     // Security Audit Log
     Task LogAuditAsync(string actor, string action, string entityType, string? entityId = null, string? details = null, string? ipAddress = null);
+
+    // Suppliers & Stock Management
+    Task<List<SupplierRecord>> GetSuppliersAsync();
+    Task<SupplierRecord?> GetSupplierByIdAsync(long id);
+    Task<long> CreateSupplierAsync(SupplierRecord supplier);
+    Task<SupplierRecord?> UpdateSupplierAsync(SupplierRecord supplier);
+    Task<bool> DeleteSupplierAsync(long id);
+    Task<(List<StockItemRecord> Items, StockSummary Summary, List<StockMovementRecord> Movements)> GetStockDashboardAsync();
+    Task<StockItemRecord?> GetStockItemByIdAsync(long id);
+    Task<long> CreateStockItemAsync(StockItemRecord item);
+    Task<StockItemRecord?> UpdateStockItemAsync(StockItemRecord item);
+    Task<bool> DeleteStockItemAsync(long id);
+    Task<StockItemRecord?> AdjustStockAsync(long stockItemId, string movementType, int quantityDelta, string? referenceCode, string notes);
+    Task<List<SupplierOrderRecord>> GetSupplierOrdersAsync(string? status = null, long? supplierId = null);
+    Task<(long Id, string PoCode)> CreateSupplierOrderAsync(SupplierOrderRecord order);
+    Task<SupplierOrderRecord?> UpdateSupplierOrderStatusAsync(long id, string newStatus);
+    Task<bool> DeleteSupplierOrderAsync(long id);
 }

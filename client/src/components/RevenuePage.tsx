@@ -154,7 +154,7 @@ export function RevenuePage({ onNotify }: RevenuePageProps) {
                         </span>
                         <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                           {row.orders.toLocaleString('en-IN')} orders · {row.cans.toLocaleString('en-IN')} cans ·{' '}
-                          <strong style={{ color: '#1d1d1f' }}>₹{row.revenue.toLocaleString('en-IN')}</strong>
+                          <strong style={{ color: 'var(--text-primary)' }}>₹{row.revenue.toLocaleString('en-IN')}</strong>
                         </span>
                       </div>
                       <div
