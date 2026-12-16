@@ -69,6 +69,16 @@ export function DeliveryPortal() {
   useScrollLock(Boolean(agent) && mobileMenuOpen);
 
   useEffect(() => {
+    const clearHover = () => setHoveredNav(null);
+    window.addEventListener('blur', clearHover);
+    document.addEventListener('visibilitychange', clearHover);
+    return () => {
+      window.removeEventListener('blur', clearHover);
+      document.removeEventListener('visibilitychange', clearHover);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 4000);
     return () => clearTimeout(t);

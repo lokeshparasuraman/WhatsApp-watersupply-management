@@ -86,7 +86,7 @@ function OwnerApp() {
               onOpenClusterDispatch={() => handleNavigate({ tab: 'intelligence', subTab: 'clusters' })}
             />
           )}
-          {activeTab === 'revenue' && <RevenuePage onNotify={notify} />}
+          {activeTab === 'revenue' && <RevenuePage initialPeriod={subTab} onNotify={notify} />}
           {activeTab === 'inventory' && (
             <InventoryHub initialSubTab={subTab} onNotify={notify} />
           )}
@@ -96,7 +96,7 @@ function OwnerApp() {
           {activeTab === 'ledger' && (
             <LedgerCrmHub initialSubTab={subTab} onNotify={notify} />
           )}
-          {activeTab === 'delivery' && <DeliveryDashboard onNotify={notify} />}
+          {activeTab === 'delivery' && <DeliveryDashboard initialSubTab={subTab} onNotify={notify} />}
           {activeTab === 'alerts' && (
             <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />
           )}

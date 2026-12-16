@@ -34,31 +34,21 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'owner',
     label: 'Orders',
-    primaryEyebrow: 'Explore Orders',
+    primaryEyebrow: 'Owner Command Center',
     primaryLinks: [
-      { label: 'Active Orders Right Now', tab: 'owner', subTab: 'active' },
-      { label: 'All Water Orders', tab: 'owner', subTab: 'all' },
+      { label: 'Active Now', tab: 'owner', subTab: 'active' },
+      { label: 'All Orders', tab: 'owner', subTab: 'all' },
       { label: 'Home Orders', tab: 'owner', subTab: 'home' },
       { label: 'Commercial Orders', tab: 'owner', subTab: 'commercial' },
-      { label: 'Cancelled Orders', tab: 'owner', subTab: 'cancelled' },
-      { label: 'Phone Order Desk', tab: 'owner', subTab: 'phone_desk' },
+      { label: 'Unassigned', tab: 'owner', subTab: 'unassigned' },
+      { label: 'Cancelled', tab: 'owner', subTab: 'cancelled' },
     ],
     secondaryColumns: [
       {
-        eyebrow: 'Smart Assignment',
+        eyebrow: 'Quick Actions',
         links: [
-          { label: 'Assign by Nearest Distance', tab: 'owner', subTab: 'unassigned' },
-          { label: 'Assign by Pincode Match', tab: 'owner', subTab: 'unassigned' },
-          { label: 'Assign by Area Name', tab: 'owner', subTab: 'unassigned' },
-          { label: 'Manual Agent Dispatch', tab: 'owner', subTab: 'all' },
-        ],
-      },
-      {
-        eyebrow: 'Order Tracking',
-        links: [
-          { label: 'Order Made & Picked', tab: 'owner', subTab: 'all' },
-          { label: 'In Transit & Out for Delivery', tab: 'owner', subTab: 'all' },
-          { label: 'Delivered & Invoices', tab: 'owner', subTab: 'all' },
+          { label: '+ Phone Order', tab: 'owner', subTab: 'phone_desk' },
+          { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
         ],
       },
     ],
@@ -68,16 +58,15 @@ const NAV_CONFIG: NavItemConfig[] = [
     label: 'Revenue',
     primaryEyebrow: 'Sales & Revenue',
     primaryLinks: [
-      { label: 'Revenue Per Day', tab: 'revenue' },
-      { label: 'Revenue Per Month', tab: 'revenue' },
-      { label: 'Revenue Per Year', tab: 'revenue' },
+      { label: 'Per Day', tab: 'revenue', subTab: 'day' },
+      { label: 'Per Month', tab: 'revenue', subTab: 'month' },
+      { label: 'Per Year', tab: 'revenue', subTab: 'year' },
     ],
     secondaryColumns: [
       {
         eyebrow: 'Collections',
         links: [
-          { label: 'Paid vs Pending Revenue', tab: 'revenue' },
-          { label: 'Daily Reconciliation', tab: 'ledger', subTab: 'finance' },
+          { label: 'Reconciliation', tab: 'ledger', subTab: 'finance' },
         ],
       },
     ],
@@ -85,19 +74,17 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'inventory',
     label: 'Stock & Suppliers',
-    primaryEyebrow: 'Inventory & Procurement',
+    primaryEyebrow: 'Depot Stock & Bottling Suppliers',
     primaryLinks: [
-      { label: 'Stock Management', tab: 'inventory', subTab: 'stock' },
-      { label: 'Supplier Orders List', tab: 'inventory', subTab: 'po' },
-      { label: 'Suppliers Directory', tab: 'inventory', subTab: 'suppliers' },
+      { label: 'Products & Stock', tab: 'inventory', subTab: 'stock' },
+      { label: 'Supplier Orders (PO / GRN)', tab: 'inventory', subTab: 'po' },
+      { label: 'Bottling Plants & Suppliers', tab: 'inventory', subTab: 'suppliers' },
     ],
     secondaryColumns: [
       {
-        eyebrow: 'Stock Control',
+        eyebrow: 'Depot Shortcuts',
         links: [
-          { label: 'Low Stock Alerts', tab: 'inventory', subTab: 'stock' },
-          { label: 'Receive Purchase Orders', tab: 'inventory', subTab: 'po' },
-          { label: 'Stock Movement Ledger', tab: 'inventory', subTab: 'stock' },
+          { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
         ],
       },
     ],
@@ -105,27 +92,18 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'intelligence',
     label: 'Routes & AI',
-    primaryEyebrow: 'Explore Intelligence',
+    primaryEyebrow: 'On-Demand Dispatch & Route AI',
     primaryLinks: [
-      { label: 'On-Demand Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
-      { label: 'Daily Route Optimizer', tab: 'intelligence', subTab: 'routes' },
-      { label: 'WhatsApp ETA Broadcast', tab: 'intelligence', subTab: 'routes' },
-      { label: 'Tomorrow Demand Forecast', tab: 'intelligence', subTab: 'forecast' },
-      { label: 'Low-Water Reminders', tab: 'intelligence', subTab: 'forecast' },
+      { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
+      { label: 'Route & ETA Planner', tab: 'intelligence', subTab: 'routes' },
+      { label: 'Demand & Reminders', tab: 'intelligence', subTab: 'forecast' },
     ],
     secondaryColumns: [
       {
-        eyebrow: 'Route Efficiency',
+        eyebrow: 'Related Views',
         links: [
-          { label: 'Stop Sequence & KM Saved', tab: 'intelligence', subTab: 'routes' },
-          { label: 'Vehicle Load Planning', tab: 'intelligence', subTab: 'forecast' },
-        ],
-      },
-      {
-        eyebrow: 'Automation',
-        links: [
-          { label: '1-Tap Reorder Prompts', tab: 'intelligence', subTab: 'forecast' },
-          { label: 'Zone-Wise Can Prediction', tab: 'intelligence', subTab: 'forecast' },
+          { label: 'Unassigned Orders', tab: 'owner', subTab: 'unassigned' },
+          { label: 'Delivery Stops', tab: 'delivery', subTab: 'pending' },
         ],
       },
     ],
@@ -133,27 +111,19 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'ledger',
     label: 'Ledger & CRM',
-    primaryEyebrow: 'Explore Accounts',
+    primaryEyebrow: 'Can Ledger, Finance & CRM',
     primaryLinks: [
       { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
-      { label: 'Daily Reconciliation', tab: 'ledger', subTab: 'finance' },
-      { label: 'Recurring Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
-      { label: 'Field Leads CRM', tab: 'ledger', subTab: 'leads' },
+      { label: 'Reconciliation', tab: 'ledger', subTab: 'finance' },
+      { label: 'Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
+      { label: 'Field Leads', tab: 'ledger', subTab: 'leads' },
     ],
     secondaryColumns: [
       {
-        eyebrow: 'Payments & Wallets',
+        eyebrow: 'Related Views',
         links: [
-          { label: 'UPI & Cash (COD) Totals', tab: 'ledger', subTab: 'finance' },
-          { label: 'Prepaid Wallet Top-Ups', tab: 'ledger', subTab: 'cans' },
-          { label: 'Pending Credit Dues', tab: 'ledger', subTab: 'finance' },
-        ],
-      },
-      {
-        eyebrow: 'Asset Control',
-        links: [
-          { label: 'High Can Held Alerts (5+)', tab: 'ledger', subTab: 'cans' },
-          { label: 'WhatsApp Lead Invites', tab: 'ledger', subTab: 'leads' },
+          { label: 'Sales & Revenue', tab: 'revenue', subTab: 'day' },
+          { label: 'Products & Stock', tab: 'inventory', subTab: 'stock' },
         ],
       },
     ],
@@ -163,24 +133,15 @@ const NAV_CONFIG: NavItemConfig[] = [
     label: 'Delivery',
     primaryEyebrow: 'Delivery Partner Hub',
     primaryLinks: [
-      { label: 'Today’s Assigned Stops', tab: 'delivery' },
-      { label: 'Empty Can Returns', tab: 'delivery' },
-      { label: 'Cash Collection Entry', tab: 'delivery' },
-      { label: 'Google Maps Navigation', tab: 'delivery' },
+      { label: 'Pending', tab: 'delivery', subTab: 'pending' },
+      { label: 'All Stops', tab: 'delivery', subTab: 'all' },
+      { label: 'Delivered', tab: 'delivery', subTab: 'delivered' },
     ],
     secondaryColumns: [
       {
-        eyebrow: 'Live Status Actions',
+        eyebrow: 'Driver Login',
         links: [
-          { label: 'Mark Picked & In Transit', tab: 'delivery' },
-          { label: 'Deliver & Auto-Send Invoice', tab: 'delivery' },
-          { label: 'Record Failed Delivery', tab: 'delivery' },
-        ],
-      },
-      {
-        eyebrow: 'Driver Login Link',
-        links: [
-          { label: 'Open OTP Portal (/delivery) ↗', tab: 'delivery', subTab: 'open_portal' },
+          { label: 'Open Delivery Portal (/delivery) ↗', tab: 'delivery', subTab: 'open_portal' },
         ],
       },
     ],
@@ -188,17 +149,15 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'alerts',
     label: 'Alerts',
-    primaryEyebrow: 'Support & Alerts',
+    primaryEyebrow: 'Customer Queries & Alerts',
     primaryLinks: [
-      { label: 'Open Customer Queries', tab: 'alerts' },
-      { label: 'Reply Directly to WhatsApp', tab: 'alerts' },
-      { label: 'Resolved History', tab: 'alerts' },
+      { label: 'Customer Queries & Alerts', tab: 'alerts' },
     ],
     secondaryColumns: [
       {
         eyebrow: 'Quick Support',
         links: [
-          { label: 'View Order Statuses', tab: 'owner', subTab: 'all' },
+          { label: 'All Orders', tab: 'owner', subTab: 'all' },
         ],
       },
     ],
@@ -223,8 +182,15 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
         setDrilledId(null);
       }
     };
+    const clearHover = () => setHoveredId(null);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('blur', clearHover);
+    document.addEventListener('visibilitychange', clearHover);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', clearHover);
+      document.removeEventListener('visibilitychange', clearHover);
+    };
   }, []);
 
   useScrollLock(mobileOpen);
@@ -238,6 +204,9 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
     onNavigate({ tab, subTab });
     setHoveredId(null);
     closeMobile();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
   };
 
   return (
@@ -278,7 +247,6 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
                   role="menuitem"
                   className={`apple-nav-link ${isActive ? 'active' : ''} ${isHovered ? 'hovered' : ''}`}
                   onMouseEnter={() => setHoveredId(item.id)}
-                  onFocus={() => setHoveredId(item.id)}
                   onClick={() => handleSelect(item.id)}
                 >
                   <span>{item.label}</span>

@@ -190,6 +190,31 @@ public sealed class RevenueSummary
     [JsonPropertyName("yearOrders")] public long YearOrders { get; set; }
     [JsonPropertyName("paidRevenue")] public double PaidRevenue { get; set; }
     [JsonPropertyName("pendingRevenue")] public double PendingRevenue { get; set; }
+    [JsonPropertyName("totalCansSold")] public long TotalCansSold { get; set; }
+    [JsonPropertyName("avgOrderValue")] public double AvgOrderValue { get; set; }
+    [JsonPropertyName("collectionRatePct")] public double CollectionRatePct { get; set; }
+    [JsonPropertyName("procurementSpend")] public double ProcurementSpend { get; set; }
+    [JsonPropertyName("estimatedGrossProfit")] public double EstimatedGrossProfit { get; set; }
+    [JsonPropertyName("grossMarginPct")] public double GrossMarginPct { get; set; }
+    [JsonPropertyName("deliveredRatePct")] public double DeliveredRatePct { get; set; }
+}
+
+public sealed class RevenueBreakdownItem
+{
+    [JsonPropertyName("label")] public string Label { get; set; } = string.Empty;
+    [JsonPropertyName("orders")] public long Orders { get; set; }
+    [JsonPropertyName("cans")] public long Cans { get; set; }
+    [JsonPropertyName("revenue")] public double Revenue { get; set; }
+    [JsonPropertyName("sharePct")] public double SharePct { get; set; }
+}
+
+public sealed class ZoneRevenueItem
+{
+    [JsonPropertyName("areaName")] public string AreaName { get; set; } = string.Empty;
+    [JsonPropertyName("pincode")] public string Pincode { get; set; } = string.Empty;
+    [JsonPropertyName("orders")] public long Orders { get; set; }
+    [JsonPropertyName("cans")] public long Cans { get; set; }
+    [JsonPropertyName("revenue")] public double Revenue { get; set; }
 }
 
 public sealed class RevenueBucket
@@ -199,6 +224,22 @@ public sealed class RevenueBucket
     [JsonPropertyName("cans")] public long Cans { get; set; }
     [JsonPropertyName("revenue")] public double Revenue { get; set; }
     [JsonPropertyName("paidRevenue")] public double PaidRevenue { get; set; }
+    [JsonPropertyName("cost")] public double Cost { get; set; }
+    [JsonPropertyName("profit")] public double Profit { get; set; }
+}
+
+public sealed class ProfitLedgerItem
+{
+    [JsonPropertyName("orderCode")] public string OrderCode { get; set; } = string.Empty;
+    [JsonPropertyName("customerName")] public string CustomerName { get; set; } = string.Empty;
+    [JsonPropertyName("canCount")] public int CanCount { get; set; }
+    [JsonPropertyName("revenue")] public double Revenue { get; set; }
+    [JsonPropertyName("cost")] public double Cost { get; set; }
+    [JsonPropertyName("profit")] public double Profit { get; set; }
+    [JsonPropertyName("paymentMode")] public string PaymentMode { get; set; } = string.Empty;
+    [JsonPropertyName("paymentStatus")] public string PaymentStatus { get; set; } = string.Empty;
+    [JsonPropertyName("bookedAt")] public string BookedAt { get; set; } = string.Empty;
+    [JsonPropertyName("paidAt")] public string? PaidAt { get; set; }
 }
 
 public sealed class RevenueResponse
@@ -206,6 +247,11 @@ public sealed class RevenueResponse
     [JsonPropertyName("period")] public string Period { get; set; } = "day";
     [JsonPropertyName("summary")] public RevenueSummary Summary { get; set; } = new();
     [JsonPropertyName("series")] public List<RevenueBucket> Series { get; set; } = new();
+    [JsonPropertyName("profitLedger")] public List<ProfitLedgerItem> ProfitLedger { get; set; } = new();
+    [JsonPropertyName("channelSplit")] public List<RevenueBreakdownItem> ChannelSplit { get; set; } = new();
+    [JsonPropertyName("skuBreakdown")] public List<RevenueBreakdownItem> SkuBreakdown { get; set; } = new();
+    [JsonPropertyName("paymentBreakdown")] public List<RevenueBreakdownItem> PaymentBreakdown { get; set; } = new();
+    [JsonPropertyName("topZones")] public List<ZoneRevenueItem> TopZones { get; set; } = new();
     [JsonPropertyName("queryTimeMs")] public double QueryTimeMs { get; set; }
 }
 
@@ -367,6 +413,9 @@ public sealed class CreateSupplierRequest
     [JsonPropertyName("contact_name")] public string? ContactName { get; set; }
     [JsonPropertyName("phone")] public string? Phone { get; set; }
     [JsonPropertyName("email")] public string? Email { get; set; }
+    [JsonPropertyName("gst_number")] public string? GstNumber { get; set; }
+    [JsonPropertyName("fssai_license")] public string? FssaiLicense { get; set; }
+    [JsonPropertyName("payment_terms")] public string? PaymentTerms { get; set; }
     [JsonPropertyName("area_name")] public string? AreaName { get; set; }
     [JsonPropertyName("address")] public string? Address { get; set; }
     [JsonPropertyName("notes")] public string? Notes { get; set; }
@@ -378,9 +427,15 @@ public sealed class CreateStockItemRequest
     [JsonPropertyName("item_name")] public string? ItemName { get; set; }
     [JsonPropertyName("category")] public string? Category { get; set; }
     [JsonPropertyName("unit")] public string? Unit { get; set; }
+    [JsonPropertyName("is_returnable")] public bool? IsReturnable { get; set; }
     [JsonPropertyName("quantity_on_hand")] public int? QuantityOnHand { get; set; }
+    [JsonPropertyName("empty_qty")] public int? EmptyQty { get; set; }
+    [JsonPropertyName("damaged_qty")] public int? DamagedQty { get; set; }
     [JsonPropertyName("reorder_level")] public int? ReorderLevel { get; set; }
     [JsonPropertyName("unit_cost")] public double? UnitCost { get; set; }
+    [JsonPropertyName("selling_price")] public double? SellingPrice { get; set; }
+    [JsonPropertyName("batch_number")] public string? BatchNumber { get; set; }
+    [JsonPropertyName("expiry_date")] public string? ExpiryDate { get; set; }
 }
 
 public sealed class AdjustStockRequest
@@ -392,10 +447,12 @@ public sealed class AdjustStockRequest
 
 public sealed class CreateSupplierOrderRequest
 {
+    [JsonPropertyName("po_type")] public string? PoType { get; set; }
     [JsonPropertyName("supplier_id")] public long SupplierId { get; set; }
     [JsonPropertyName("stock_item_id")] public long? StockItemId { get; set; }
     [JsonPropertyName("item_name")] public string? ItemName { get; set; }
     [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("empty_cans_sent")] public int? EmptyCansSent { get; set; }
     [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
     [JsonPropertyName("expected_date")] public string? ExpectedDate { get; set; }
     [JsonPropertyName("notes")] public string? Notes { get; set; }
@@ -404,12 +461,24 @@ public sealed class CreateSupplierOrderRequest
 public sealed class UpdateSupplierOrderStatusRequest
 {
     [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("batch_number")] public string? BatchNumber { get; set; }
+    [JsonPropertyName("expiry_date")] public string? ExpiryDate { get; set; }
+    [JsonPropertyName("damaged_qty")] public int? DamagedQty { get; set; }
+    [JsonPropertyName("empty_cans_sent")] public int? EmptyCansSent { get; set; }
+    [JsonPropertyName("qc_status")] public string? QcStatus { get; set; }
 }
 
 public sealed class StockSummary
 {
     [JsonPropertyName("totalSkus")] public long TotalSkus { get; set; }
     [JsonPropertyName("totalUnits")] public long TotalUnits { get; set; }
+    [JsonPropertyName("committedCans")] public long CommittedCans { get; set; }
+    [JsonPropertyName("actualAvailableUnits")] public long ActualAvailableUnits { get; set; }
+    [JsonPropertyName("totalDepotPhysical")] public long TotalDepotPhysical { get; set; }
+    [JsonPropertyName("totalEmptyCans")] public long TotalEmptyCans { get; set; }
+    [JsonPropertyName("totalDamagedCans")] public long TotalDamagedCans { get; set; }
+    [JsonPropertyName("cansWithCustomers")] public long CansWithCustomers { get; set; }
     [JsonPropertyName("lowStockCount")] public long LowStockCount { get; set; }
+    [JsonPropertyName("expiringSoonCount")] public long ExpiringSoonCount { get; set; }
     [JsonPropertyName("totalValuation")] public double TotalValuation { get; set; }
 }

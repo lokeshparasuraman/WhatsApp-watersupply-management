@@ -159,6 +159,9 @@ export interface SupplierRecord {
   contact_name: string;
   phone: string;
   email: string;
+  gst_number: string;
+  fssai_license: string;
+  payment_terms: string;
   area_name: string;
   address: string;
   notes: string;
@@ -174,9 +177,15 @@ export interface StockItemRecord {
   item_name: string;
   category: 'filled_cans' | 'empty_cans' | 'jars' | 'cases' | 'accessories';
   unit: string;
+  is_returnable: boolean;
   quantity_on_hand: number;
+  empty_qty: number;
+  damaged_qty: number;
   reorder_level: number;
   unit_cost: number;
+  selling_price: number;
+  batch_number: string;
+  expiry_date: string;
   updated_at: string;
 }
 
@@ -194,15 +203,21 @@ export interface StockMovementRecord {
 export interface SupplierOrderRecord {
   id: number;
   po_code: string;
+  po_type: 'refill_exchange' | 'new_purchase';
   supplier_id: number;
   supplier_name: string;
   supplier_phone: string;
   stock_item_id: number | null;
   item_name: string;
   quantity: number;
+  empty_cans_sent: number;
+  damaged_qty: number;
   unit_cost: number;
   total_cost: number;
   status: 'ordered' | 'in_transit' | 'received' | 'cancelled';
+  qc_status: 'pending' | 'passed' | 'partial' | 'rejected';
+  batch_number: string;
+  expiry_date: string;
   expected_date: string;
   notes: string;
   created_at: string;

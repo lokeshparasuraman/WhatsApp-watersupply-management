@@ -2260,9 +2260,21 @@ a:focus-visible,
 }
 
 [data-theme='dark'] .apple-nav-link:hover,
-[data-theme='dark'] .apple-nav-link.active,
 [data-theme='dark'] .apple-nav-link.hovered {
   color: #ffffff;
+}
+
+[data-theme='dark'] .apple-nav-link.active {
+  color: #2997ff;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .apple-fs-item.active {
+  color: #2997ff;
+}
+
+[data-theme='dark'] .apple-fs-item.active .apple-fs-chevron {
+  color: #2997ff;
 }
 
 [data-theme='dark'] .apple-megamenu-curtain,

@@ -39,6 +39,7 @@ public sealed class OrderRecord
     [JsonPropertyName("id")] public long Id { get; set; }
     [JsonPropertyName("order_code")] public string OrderCode { get; set; } = string.Empty;
     [JsonPropertyName("order_type")] public string OrderType { get; set; } = "home";
+    [JsonPropertyName("customer_id")] public long? CustomerId { get; set; }
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("contact_phone")] public string ContactPhone { get; set; } = string.Empty;
     [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = string.Empty;
@@ -214,6 +215,9 @@ public sealed class SupplierRecord
     [JsonPropertyName("contact_name")] public string ContactName { get; set; } = string.Empty;
     [JsonPropertyName("phone")] public string Phone { get; set; } = string.Empty;
     [JsonPropertyName("email")] public string Email { get; set; } = string.Empty;
+    [JsonPropertyName("gst_number")] public string GstNumber { get; set; } = string.Empty;
+    [JsonPropertyName("fssai_license")] public string FssaiLicense { get; set; } = string.Empty;
+    [JsonPropertyName("payment_terms")] public string PaymentTerms { get; set; } = "Net 7";
     [JsonPropertyName("area_name")] public string AreaName { get; set; } = string.Empty;
     [JsonPropertyName("address")] public string Address { get; set; } = string.Empty;
     [JsonPropertyName("notes")] public string Notes { get; set; } = string.Empty;
@@ -230,9 +234,15 @@ public sealed class StockItemRecord
     [JsonPropertyName("item_name")] public string ItemName { get; set; } = string.Empty;
     [JsonPropertyName("category")] public string Category { get; set; } = "filled_cans";
     [JsonPropertyName("unit")] public string Unit { get; set; } = "cans";
+    [JsonPropertyName("is_returnable")] public bool IsReturnable { get; set; } = true;
     [JsonPropertyName("quantity_on_hand")] public int QuantityOnHand { get; set; }
+    [JsonPropertyName("empty_qty")] public int EmptyQty { get; set; }
+    [JsonPropertyName("damaged_qty")] public int DamagedQty { get; set; }
     [JsonPropertyName("reorder_level")] public int ReorderLevel { get; set; }
     [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
+    [JsonPropertyName("selling_price")] public double SellingPrice { get; set; }
+    [JsonPropertyName("batch_number")] public string BatchNumber { get; set; } = string.Empty;
+    [JsonPropertyName("expiry_date")] public string ExpiryDate { get; set; } = string.Empty;
     [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = string.Empty;
 }
 
@@ -240,15 +250,21 @@ public sealed class SupplierOrderRecord
 {
     [JsonPropertyName("id")] public long Id { get; set; }
     [JsonPropertyName("po_code")] public string PoCode { get; set; } = string.Empty;
+    [JsonPropertyName("po_type")] public string PoType { get; set; } = "refill_exchange";
     [JsonPropertyName("supplier_id")] public long SupplierId { get; set; }
     [JsonPropertyName("supplier_name")] public string SupplierName { get; set; } = string.Empty;
     [JsonPropertyName("supplier_phone")] public string SupplierPhone { get; set; } = string.Empty;
     [JsonPropertyName("stock_item_id")] public long? StockItemId { get; set; }
     [JsonPropertyName("item_name")] public string ItemName { get; set; } = string.Empty;
     [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("empty_cans_sent")] public int EmptyCansSent { get; set; }
+    [JsonPropertyName("damaged_qty")] public int DamagedQty { get; set; }
     [JsonPropertyName("unit_cost")] public double UnitCost { get; set; }
     [JsonPropertyName("total_cost")] public double TotalCost { get; set; }
     [JsonPropertyName("status")] public string Status { get; set; } = "ordered";
+    [JsonPropertyName("qc_status")] public string QcStatus { get; set; } = "pending";
+    [JsonPropertyName("batch_number")] public string BatchNumber { get; set; } = string.Empty;
+    [JsonPropertyName("expiry_date")] public string ExpiryDate { get; set; } = string.Empty;
     [JsonPropertyName("expected_date")] public string ExpectedDate { get; set; } = string.Empty;
     [JsonPropertyName("notes")] public string Notes { get; set; } = string.Empty;
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;

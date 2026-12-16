@@ -101,6 +101,13 @@ public interface IWatersRepository
     Task<StockItemRecord?> AdjustStockAsync(long stockItemId, string movementType, int quantityDelta, string? referenceCode, string notes);
     Task<List<SupplierOrderRecord>> GetSupplierOrdersAsync(string? status = null, long? supplierId = null);
     Task<(long Id, string PoCode)> CreateSupplierOrderAsync(SupplierOrderRecord order);
-    Task<SupplierOrderRecord?> UpdateSupplierOrderStatusAsync(long id, string newStatus);
+    Task<SupplierOrderRecord?> UpdateSupplierOrderStatusAsync(
+        long id,
+        string newStatus,
+        string? batchNumber = null,
+        string? expiryDate = null,
+        int? damagedQty = null,
+        int? emptyCansSent = null,
+        string? qcStatus = null);
     Task<bool> DeleteSupplierOrderAsync(long id);
 }

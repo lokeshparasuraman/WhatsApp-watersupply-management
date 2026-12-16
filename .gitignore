@@ -3,8 +3,7 @@ dist/
 bin/
 obj/
 .env
-server/.env
-server/data/
+*.tsbuildinfo
 *.db
 *.db-wal
 *.db-shm

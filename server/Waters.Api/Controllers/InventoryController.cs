@@ -19,7 +19,7 @@ public sealed class InventoryController : ControllerBase
         _realtime = realtime;
     }
 
-    // --- Stock Management ---
+    // --- Stock Management (Filled / Empty / Damaged / Batch & Expiry) ---
 
     [HttpGet("stock")]
     public async Task<IActionResult> GetStock()
@@ -32,11 +32,13 @@ public sealed class InventoryController : ControllerBase
     public async Task<IActionResult> CreateStockItem([FromBody] CreateStockItemRequest? body)
     {
         if (body is null || string.IsNullOrWhiteSpace(body.ItemName) || string.IsNullOrWhiteSpace(body.Sku))
-            return BadRequest(new { error = "SKU and item name are required." });
+            return BadRequest(new { error = "SKU and product name are required." });
 
         var category = body.Category is "filled_cans" or "empty_cans" or "jars" or "cases" or "accessories"
             ? body.Category
             : "filled_cans";
+
+        var isReturnable = body.IsReturnable ?? (category is "filled_cans" or "empty_cans");
 
         try
         {
@@ -46,9 +48,15 @@ public sealed class InventoryController : ControllerBase
                 ItemName = body.ItemName.Trim(),
                 Category = category,
                 Unit = string.IsNullOrWhiteSpace(body.Unit) ? "cans" : body.Unit.Trim(),
+                IsReturnable = isReturnable,
                 QuantityOnHand = Math.Max(0, body.QuantityOnHand ?? 0),
+                EmptyQty = Math.Max(0, body.EmptyQty ?? 0),
+                DamagedQty = Math.Max(0, body.DamagedQty ?? 0),
                 ReorderLevel = Math.Max(0, body.ReorderLevel ?? 50),
                 UnitCost = Math.Max(0, body.UnitCost ?? 0),
+                SellingPrice = Math.Max(0, body.SellingPrice ?? 0),
+                BatchNumber = (body.BatchNumber ?? string.Empty).Trim(),
+                ExpiryDate = (body.ExpiryDate ?? string.Empty).Trim(),
             });
 
             await _realtime.NotifyDataUpdatedAsync("inventory");
@@ -56,7 +64,7 @@ public sealed class InventoryController : ControllerBase
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
-            return Conflict(new { error = "A stock item with this SKU already exists." });
+            return Conflict(new { error = "A product with this SKU already exists." });
         }
     }
 
@@ -80,9 +88,15 @@ public sealed class InventoryController : ControllerBase
                 ItemName = !string.IsNullOrWhiteSpace(body?.ItemName) ? body.ItemName.Trim() : existing.ItemName,
                 Category = category,
                 Unit = !string.IsNullOrWhiteSpace(body?.Unit) ? body.Unit.Trim() : existing.Unit,
+                IsReturnable = body?.IsReturnable ?? existing.IsReturnable,
                 QuantityOnHand = body?.QuantityOnHand is not null ? Math.Max(0, body.QuantityOnHand.Value) : existing.QuantityOnHand,
+                EmptyQty = body?.EmptyQty is not null ? Math.Max(0, body.EmptyQty.Value) : existing.EmptyQty,
+                DamagedQty = body?.DamagedQty is not null ? Math.Max(0, body.DamagedQty.Value) : existing.DamagedQty,
                 ReorderLevel = body?.ReorderLevel is not null ? Math.Max(0, body.ReorderLevel.Value) : existing.ReorderLevel,
                 UnitCost = body?.UnitCost is not null ? Math.Max(0, body.UnitCost.Value) : existing.UnitCost,
+                SellingPrice = body?.SellingPrice is not null ? Math.Max(0, body.SellingPrice.Value) : existing.SellingPrice,
+                BatchNumber = body?.BatchNumber is not null ? body.BatchNumber.Trim() : existing.BatchNumber,
+                ExpiryDate = body?.ExpiryDate is not null ? body.ExpiryDate.Trim() : existing.ExpiryDate,
             });
 
             await _realtime.NotifyDataUpdatedAsync("inventory");
@@ -124,14 +138,14 @@ public sealed class InventoryController : ControllerBase
             (body.Notes ?? string.Empty).Trim());
 
         if (updated is null)
-            return NotFound(new { error = "Stock item not found." });
+            return NotFound(new { error = "Product not found." });
 
         await _repo.LogAuditAsync("owner", "stock_adjusted", "stock_item", updated.Sku, $"{movementType} ({body.QuantityDelta:+#;-#;0})", HttpContext.Connection.RemoteIpAddress?.ToString());
         await _realtime.NotifyDataUpdatedAsync("inventory");
         return Ok(new { item = updated });
     }
 
-    // --- Suppliers ---
+    // --- Suppliers / Bottling Plants ---
 
     [HttpGet("suppliers")]
     public async Task<IActionResult> GetSuppliers()
@@ -144,7 +158,7 @@ public sealed class InventoryController : ControllerBase
     public async Task<IActionResult> CreateSupplier([FromBody] CreateSupplierRequest? body)
     {
         if (body is null || string.IsNullOrWhiteSpace(body.Name))
-            return BadRequest(new { error = "Supplier name is required." });
+            return BadRequest(new { error = "Supplier / plant name is required." });
 
         if (!GeoHelper.TryNormalizeTenDigitPhone(body.Phone, out var normalizedPhone))
             return BadRequest(new { error = "Please enter a valid 10-digit supplier mobile number." });
@@ -155,6 +169,9 @@ public sealed class InventoryController : ControllerBase
             ContactName = (body.ContactName ?? string.Empty).Trim(),
             Phone = normalizedPhone,
             Email = (body.Email ?? string.Empty).Trim(),
+            GstNumber = (body.GstNumber ?? string.Empty).Trim().ToUpperInvariant(),
+            FssaiLicense = (body.FssaiLicense ?? string.Empty).Trim(),
+            PaymentTerms = string.IsNullOrWhiteSpace(body.PaymentTerms) ? "Net 7" : body.PaymentTerms.Trim(),
             AreaName = (body.AreaName ?? string.Empty).Trim(),
             Address = (body.Address ?? string.Empty).Trim(),
             Notes = (body.Notes ?? string.Empty).Trim(),
@@ -185,6 +202,9 @@ public sealed class InventoryController : ControllerBase
             ContactName = body?.ContactName is not null ? body.ContactName.Trim() : existing.ContactName,
             Phone = phone,
             Email = body?.Email is not null ? body.Email.Trim() : existing.Email,
+            GstNumber = body?.GstNumber is not null ? body.GstNumber.Trim().ToUpperInvariant() : existing.GstNumber,
+            FssaiLicense = body?.FssaiLicense is not null ? body.FssaiLicense.Trim() : existing.FssaiLicense,
+            PaymentTerms = !string.IsNullOrWhiteSpace(body?.PaymentTerms) ? body.PaymentTerms.Trim() : existing.PaymentTerms,
             AreaName = body?.AreaName is not null ? body.AreaName.Trim() : existing.AreaName,
             Address = body?.Address is not null ? body.Address.Trim() : existing.Address,
             Notes = body?.Notes is not null ? body.Notes.Trim() : existing.Notes,
@@ -213,7 +233,7 @@ public sealed class InventoryController : ControllerBase
         }
     }
 
-    // --- Supplier Purchase Orders ---
+    // --- Supplier Purchase Orders & GRN (Refill Exchange / New Purchase) ---
 
     [HttpGet("supplier-orders")]
     public async Task<IActionResult> GetSupplierOrders([FromQuery] string? status = null, [FromQuery] long? supplierId = null)
@@ -232,13 +252,14 @@ public sealed class InventoryController : ControllerBase
         if (supplier is null)
             return NotFound(new { error = "Supplier not found." });
 
+        var poType = body.PoType == "new_purchase" ? "new_purchase" : "refill_exchange";
         var itemName = (body.ItemName ?? string.Empty).Trim();
         var unitCost = Math.Max(0, body.UnitCost);
         if (body.StockItemId is > 0)
         {
             var stockItem = await _repo.GetStockItemByIdAsync(body.StockItemId.Value);
             if (stockItem is null)
-                return NotFound(new { error = "Selected stock item not found." });
+                return NotFound(new { error = "Selected product not found." });
             if (string.IsNullOrEmpty(itemName))
                 itemName = stockItem.ItemName;
             if (unitCost <= 0)
@@ -246,7 +267,7 @@ public sealed class InventoryController : ControllerBase
         }
 
         if (string.IsNullOrEmpty(itemName))
-            return BadRequest(new { error = "Select a stock item or provide an item name." });
+            return BadRequest(new { error = "Select a product or provide a product name." });
 
         var expectedDate = string.IsNullOrWhiteSpace(body.ExpectedDate)
             ? DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd")
@@ -254,10 +275,12 @@ public sealed class InventoryController : ControllerBase
 
         var (id, poCode) = await _repo.CreateSupplierOrderAsync(new SupplierOrderRecord
         {
+            PoType = poType,
             SupplierId = body.SupplierId,
             StockItemId = body.StockItemId,
             ItemName = itemName,
             Quantity = body.Quantity,
+            EmptyCansSent = poType == "refill_exchange" ? Math.Max(0, body.EmptyCansSent ?? 0) : 0,
             UnitCost = unitCost,
             TotalCost = Math.Round(unitCost * body.Quantity, 2),
             ExpectedDate = expectedDate,
@@ -275,11 +298,18 @@ public sealed class InventoryController : ControllerBase
         if (status is not ("ordered" or "in_transit" or "received" or "cancelled"))
             return BadRequest(new { error = "Invalid status. Use ordered, in_transit, received, or cancelled." });
 
-        var updated = await _repo.UpdateSupplierOrderStatusAsync(id, status);
+        var updated = await _repo.UpdateSupplierOrderStatusAsync(
+            id,
+            status,
+            body?.BatchNumber,
+            body?.ExpiryDate,
+            body?.DamagedQty,
+            body?.EmptyCansSent,
+            body?.QcStatus);
         if (updated is null)
             return NotFound(new { error = "Supplier order not found." });
 
-        await _repo.LogAuditAsync("owner", "supplier_order_status", "supplier_order", updated.PoCode, status, HttpContext.Connection.RemoteIpAddress?.ToString());
+        await _repo.LogAuditAsync("owner", "supplier_order_status", "supplier_order", updated.PoCode, $"{status} (qc={updated.QcStatus})", HttpContext.Connection.RemoteIpAddress?.ToString());
         await _realtime.NotifyDataUpdatedAsync("inventory");
         return Ok(new { data = updated });
     }

@@ -295,12 +295,12 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           items={[
             {
               id: 'active',
-              label: 'Active now',
+              label: 'Active Now',
               badge: stats ? Number(stats.activeNow || 0) : 0,
             },
-            { id: 'all', label: 'All orders' },
-            { id: 'home', label: 'Home orders' },
-            { id: 'commercial', label: 'Commercial orders' },
+            { id: 'all', label: 'All Orders' },
+            { id: 'home', label: 'Home Orders' },
+            { id: 'commercial', label: 'Commercial Orders' },
             {
               id: 'cancelled',
               label: 'Cancelled',

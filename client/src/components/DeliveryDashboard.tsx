@@ -23,6 +23,7 @@ export type DeliveryFilterTab = 'pending' | 'all' | 'delivered';
 
 interface DeliveryDashboardProps {
   lockedAgent?: DeliveryAgent;
+  initialSubTab?: string;
   filterTab?: DeliveryFilterTab;
   onFilterTabChange?: (tab: DeliveryFilterTab) => void;
   onNotify: (msg: string) => void;
@@ -50,10 +51,17 @@ function getMapLinks(order: Order) {
   return { googleMapsUrl, appleMapsUrl };
 }
 
-export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, onNotify }: DeliveryDashboardProps) {
+export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFilterTabChange, onNotify }: DeliveryDashboardProps) {
   const [agents, setAgents] = useState<DeliveryAgent[]>(lockedAgent ? [lockedAgent] : []);
   const [selectedAgentId, setSelectedAgentId] = useState<number>(lockedAgent?.id ?? 1);
-  const [internalTab, setInternalTab] = useState<DeliveryFilterTab>('pending');
+  const [internalTab, setInternalTab] = useState<DeliveryFilterTab>(
+    initialSubTab === 'all' || initialSubTab === 'delivered' ? initialSubTab : 'pending'
+  );
+  useEffect(() => {
+    if (initialSubTab === 'pending' || initialSubTab === 'all' || initialSubTab === 'delivered') {
+      setInternalTab(initialSubTab);
+    }
+  }, [initialSubTab]);
   const activeFilter = filterTab ?? internalTab;
   const setActiveFilter = (next: DeliveryFilterTab) => {
     setInternalTab(next);
@@ -261,7 +269,7 @@ export function DeliveryDashboard({ lockedAgent, filterTab, onFilterTabChange, o
           onChange={setActiveFilter}
           items={[
             { id: 'pending', label: 'Pending', badge: pendingCount },
-            { id: 'all', label: 'All stops' },
+            { id: 'all', label: 'All Stops' },
             { id: 'delivered', label: 'Delivered', badge: deliveredCount },
           ]}
         />

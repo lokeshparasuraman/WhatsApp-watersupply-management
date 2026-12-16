@@ -141,6 +141,13 @@ export const api = {
         yearOrders: number;
         paidRevenue: number;
         pendingRevenue: number;
+        totalCansSold: number;
+        avgOrderValue: number;
+        collectionRatePct: number;
+        procurementSpend: number;
+        estimatedGrossProfit: number;
+        grossMarginPct: number;
+        deliveredRatePct: number;
       };
       series: Array<{
         bucket: string;
@@ -148,7 +155,25 @@ export const api = {
         cans: number;
         revenue: number;
         paidRevenue: number;
+        cost: number;
+        profit: number;
       }>;
+      profitLedger: Array<{
+        orderCode: string;
+        customerName: string;
+        canCount: number;
+        revenue: number;
+        cost: number;
+        profit: number;
+        paymentMode: string;
+        paymentStatus: string;
+        bookedAt: string;
+        paidAt: string | null;
+      }>;
+      channelSplit: Array<{ label: string; orders: number; cans: number; revenue: number; sharePct: number }>;
+      skuBreakdown: Array<{ label: string; orders: number; cans: number; revenue: number; sharePct: number }>;
+      paymentBreakdown: Array<{ label: string; orders: number; cans: number; revenue: number; sharePct: number }>;
+      topZones: Array<{ areaName: string; pincode: string; orders: number; cans: number; revenue: number }>;
       queryTimeMs: number;
     }>(`/api/orders/revenue?period=${period}`);
   },
@@ -388,7 +413,19 @@ export const api = {
   getStock() {
     return request<{
       items: StockItemRecord[];
-      summary: { totalSkus: number; totalUnits: number; lowStockCount: number; totalValuation: number };
+      summary: {
+        totalSkus: number;
+        totalUnits: number;
+        committedCans: number;
+        actualAvailableUnits: number;
+        totalDepotPhysical: number;
+        totalEmptyCans: number;
+        totalDamagedCans: number;
+        cansWithCustomers: number;
+        lowStockCount: number;
+        expiringSoonCount: number;
+        totalValuation: number;
+      };
       movements: StockMovementRecord[];
     }>('/api/inventory/stock');
   },
@@ -398,9 +435,15 @@ export const api = {
     item_name: string;
     category: string;
     unit: string;
+    is_returnable?: boolean;
     quantity_on_hand: number;
+    empty_qty?: number;
+    damaged_qty?: number;
     reorder_level: number;
     unit_cost: number;
+    selling_price?: number;
+    batch_number?: string;
+    expiry_date?: string;
   }) {
     return request<{ id: number }>('/api/inventory/stock', {
       method: 'POST',
@@ -415,9 +458,15 @@ export const api = {
       item_name: string;
       category: string;
       unit: string;
+      is_returnable: boolean;
       quantity_on_hand: number;
+      empty_qty: number;
+      damaged_qty: number;
       reorder_level: number;
       unit_cost: number;
+      selling_price: number;
+      batch_number: string;
+      expiry_date: string;
     }>
   ) {
     return request<{ item: StockItemRecord }>(`/api/inventory/stock/${id}`, {
@@ -448,6 +497,9 @@ export const api = {
     contact_name?: string;
     phone: string;
     email?: string;
+    gst_number?: string;
+    fssai_license?: string;
+    payment_terms?: string;
     area_name?: string;
     address?: string;
     notes?: string;
@@ -465,6 +517,9 @@ export const api = {
       contact_name: string;
       phone: string;
       email: string;
+      gst_number: string;
+      fssai_license: string;
+      payment_terms: string;
       area_name: string;
       address: string;
       notes: string;
@@ -488,10 +543,12 @@ export const api = {
   },
 
   createSupplierOrder(payload: {
+    po_type?: 'refill_exchange' | 'new_purchase';
     supplier_id: number;
     stock_item_id?: number;
     item_name?: string;
     quantity: number;
+    empty_cans_sent?: number;
     unit_cost: number;
     expected_date?: string;
     notes?: string;
@@ -502,10 +559,20 @@ export const api = {
     });
   },
 
-  updateSupplierOrderStatus(id: number, status: 'ordered' | 'in_transit' | 'received' | 'cancelled') {
+  updateSupplierOrderStatus(
+    id: number,
+    status: 'ordered' | 'in_transit' | 'received' | 'cancelled',
+    grn?: {
+      batch_number?: string;
+      expiry_date?: string;
+      damaged_qty?: number;
+      empty_cans_sent?: number;
+      qc_status?: 'passed' | 'partial' | 'rejected';
+    }
+  ) {
     return request<{ data: SupplierOrderRecord }>(`/api/inventory/supplier-orders/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, ...grn }),
     });
   },
 

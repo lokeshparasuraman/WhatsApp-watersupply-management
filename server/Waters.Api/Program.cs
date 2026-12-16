@@ -139,7 +139,12 @@ app.Run();
 static void LoadLocalEnv()
 {
     var cwd = Directory.GetCurrentDirectory();
-    var files = new[] { Path.Combine(cwd, ".env"), Path.Combine(cwd, "server", ".env"), Path.GetFullPath(Path.Combine(cwd, "..", ".env")) };
+    var files = new[]
+    {
+        Path.Combine(cwd, ".env"),
+        Path.GetFullPath(Path.Combine(cwd, "..", ".env")),
+        Path.GetFullPath(Path.Combine(cwd, "..", "..", ".env")),
+    };
     foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists))
     {
         foreach (var raw in File.ReadAllLines(file))

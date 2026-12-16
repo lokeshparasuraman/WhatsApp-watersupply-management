@@ -325,15 +325,42 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         var bookedAt = DateTimeOffset.TryParse(order.BookedAt, out var b) ? b : DateTimeOffset.UtcNow;
         var updatedAt = DateTimeOffset.TryParse(order.UpdatedAt, out var u) ? u : bookedAt;
 
+        // Ensure customer exists in the separate `customers` table and capture customer_id FK
+        if (!order.CustomerId.HasValue && !string.IsNullOrWhiteSpace(order.WhatsappNumber))
+        {
+            await using var custCmd = new NpgsqlCommand("""
+                INSERT INTO customers (whatsapp_number, name, address, area_name, pincode, landmark, lat, lng, created_at)
+                VALUES (@wa, @name, @addr, @area, @pin, @land, @lat, @lng, NOW())
+                ON CONFLICT (whatsapp_number) DO UPDATE SET
+                  name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE customers.name END,
+                  address = CASE WHEN EXCLUDED.address <> '' THEN EXCLUDED.address ELSE customers.address END,
+                  area_name = CASE WHEN EXCLUDED.area_name <> '' THEN EXCLUDED.area_name ELSE customers.area_name END,
+                  pincode = CASE WHEN EXCLUDED.pincode <> '' THEN EXCLUDED.pincode ELSE customers.pincode END,
+                  landmark = CASE WHEN EXCLUDED.landmark <> '' THEN EXCLUDED.landmark ELSE customers.landmark END,
+                  lat = COALESCE(EXCLUDED.lat, customers.lat),
+                  lng = COALESCE(EXCLUDED.lng, customers.lng)
+                RETURNING id
+                """, conn, tx);
+            custCmd.Parameters.AddWithValue("wa", order.WhatsappNumber);
+            custCmd.Parameters.AddWithValue("name", order.CustomerName);
+            custCmd.Parameters.AddWithValue("addr", order.Address);
+            custCmd.Parameters.AddWithValue("area", order.AreaName);
+            custCmd.Parameters.AddWithValue("pin", order.Pincode);
+            custCmd.Parameters.AddWithValue("land", order.Landmark);
+            custCmd.Parameters.AddWithValue("lat", (object?)order.Lat ?? DBNull.Value);
+            custCmd.Parameters.AddWithValue("lng", (object?)order.Lng ?? DBNull.Value);
+            order.CustomerId = Convert.ToInt64(await custCmd.ExecuteScalarAsync() ?? 0);
+        }
+
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO orders (
-                order_code, order_type, whatsapp_number, contact_phone, customer_name,
+                order_code, order_type, customer_id, whatsapp_number, contact_phone, customer_name,
                 can_size, can_count, festival_name, people_count,
                 address, area_name, pincode, landmark, lat, lng,
                 preferred_date, preferred_time, status, booked_at, updated_at,
                 unit_price, total_amount, payment_mode, payment_status, invoice_number
             ) VALUES (
-                @code, @type, @wa, @contact, @name,
+                @code, @type, @customerId, @wa, @contact, @name,
                 @size, @count, @fest, @people,
                 @addr, @area, @pin, @land, @lat, @lng,
                 @prefDate, @prefTime, @status, @booked, @updated,
@@ -344,6 +371,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
 
         cmd.Parameters.AddWithValue("code", order.OrderCode);
         cmd.Parameters.AddWithValue("type", order.OrderType);
+        cmd.Parameters.AddWithValue("customerId", (object?)order.CustomerId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("wa", order.WhatsappNumber);
         cmd.Parameters.AddWithValue("contact", order.ContactPhone);
         cmd.Parameters.AddWithValue("name", order.CustomerName);
@@ -578,6 +606,10 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         await using var conn = await _dataSource.OpenConnectionAsync();
 
         var summary = new RevenueSummary();
+        long totalValidOrders = 0;
+        long deliveredOrders = 0;
+        double grossRevenue = 0;
+
         await using (var cmd = new NpgsqlCommand("""
             SELECT
               COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') = @today THEN total_amount ELSE 0 END), 0),
@@ -587,7 +619,11 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
               COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY') = @year THEN total_amount ELSE 0 END), 0),
               COALESCE(SUM(CASE WHEN to_char(booked_at AT TIME ZONE 'UTC', 'YYYY') = @year THEN 1 ELSE 0 END), 0),
               COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total_amount ELSE 0 END), 0),
-              COALESCE(SUM(CASE WHEN payment_status != 'paid' THEN total_amount ELSE 0 END), 0)
+              COALESCE(SUM(CASE WHEN payment_status != 'paid' THEN total_amount ELSE 0 END), 0),
+              COALESCE(SUM(can_count), 0),
+              COUNT(*),
+              COALESCE(SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END), 0),
+              COALESCE(SUM(total_amount), 0)
             FROM orders
             WHERE status != 'cancelled'
             """, conn))
@@ -607,11 +643,53 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
                 summary.YearOrders = reader.GetInt64(5);
                 summary.PaidRevenue = reader.GetDouble(6);
                 summary.PendingRevenue = reader.GetDouble(7);
+                summary.TotalCansSold = reader.GetInt64(8);
+                totalValidOrders = reader.GetInt64(9);
+                deliveredOrders = reader.GetInt64(10);
+                grossRevenue = reader.GetDouble(11);
             }
         }
 
+        double procurementSpend = 0;
+        await using (var poCmd = new NpgsqlCommand(
+            "SELECT COALESCE(SUM(total_cost), 0) FROM supplier_orders WHERE status = 'received'", conn))
+        {
+            procurementSpend = Convert.ToDouble(await poCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        summary.AvgOrderValue = totalValidOrders > 0 ? Math.Round(grossRevenue / totalValidOrders, 2) : 0;
+        summary.CollectionRatePct = grossRevenue > 0 ? Math.Round((summary.PaidRevenue / grossRevenue) * 100.0, 1) : 0;
+        summary.DeliveredRatePct = totalValidOrders > 0 ? Math.Round((deliveredOrders / (double)totalValidOrders) * 100.0, 1) : 0;
+        summary.ProcurementSpend = Math.Round(procurementSpend, 2);
+        summary.EstimatedGrossProfit = Math.Round(grossRevenue - procurementSpend, 2);
+        summary.GrossMarginPct = grossRevenue > 0 ? Math.Round(((grossRevenue - procurementSpend) / grossRevenue) * 100.0, 1) : 0;
+
         var fmt = normalizedPeriod == "day" ? "YYYY-MM-DD" : normalizedPeriod == "month" ? "YYYY-MM" : "YYYY";
         var maxRows = normalizedPeriod == "day" ? 14 : normalizedPeriod == "month" ? 12 : 6;
+
+        double avgUnitCost = 0;
+        await using (var avgCostCmd = new NpgsqlCommand(
+            "SELECT COALESCE(AVG(NULLIF(unit_cost, 0)), 0) FROM stock_items", conn))
+        {
+            avgUnitCost = Convert.ToDouble(await avgCostCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        var poCostByBucket = new Dictionary<string, double>(StringComparer.Ordinal);
+        await using (var poBucketCmd = new NpgsqlCommand($"""
+            SELECT to_char(COALESCE(received_at, created_at) AT TIME ZONE 'UTC', '{fmt}') AS bucket,
+                   COALESCE(SUM(total_cost), 0)
+            FROM supplier_orders
+            WHERE status = 'received'
+            GROUP BY bucket
+            """, conn))
+        await using (var r = await poBucketCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                poCostByBucket[r.GetString(0)] = r.GetDouble(1);
+            }
+        }
+
         var series = new List<RevenueBucket>();
 
         await using (var seriesCmd = new NpgsqlCommand($"""
@@ -632,13 +710,167 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
             await using var reader = await seriesCmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
+                var bucket = reader.GetString(0);
+                var cans = reader.GetInt64(2);
+                var rev = reader.GetDouble(3);
+                var bucketCost = poCostByBucket.TryGetValue(bucket, out var poCost) && poCost > 0
+                    ? Math.Round(poCost, 2)
+                    : Math.Round(cans * avgUnitCost, 2);
                 series.Add(new RevenueBucket
                 {
-                    Bucket = reader.GetString(0),
+                    Bucket = bucket,
                     Orders = reader.GetInt64(1),
-                    Cans = reader.GetInt64(2),
-                    Revenue = reader.GetDouble(3),
+                    Cans = cans,
+                    Revenue = rev,
                     PaidRevenue = reader.GetDouble(4),
+                    Cost = bucketCost,
+                    Profit = Math.Round(rev - bucketCost, 2),
+                });
+            }
+        }
+
+        var profitLedger = new List<ProfitLedgerItem>();
+        await using (var ledgerCmd = new NpgsqlCommand("""
+            SELECT
+              o.order_code,
+              o.customer_name,
+              o.can_count,
+              o.total_amount,
+              o.payment_mode,
+              o.payment_status,
+              o.booked_at,
+              CASE
+                WHEN o.payment_status = 'paid' THEN COALESCE(pt.paid_at, o.delivered_at, o.booked_at)
+                ELSE NULL
+              END AS paid_at
+            FROM orders o
+            LEFT JOIN LATERAL (
+              SELECT MAX(created_at) AS paid_at
+              FROM payment_transactions
+              WHERE order_code = o.order_code AND amount > 0
+            ) pt ON TRUE
+            WHERE o.status != 'cancelled'
+            ORDER BY o.booked_at DESC
+            LIMIT 40
+            """, conn))
+        await using (var r = await ledgerCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                var cans = r.GetInt32(2);
+                var rev = r.GetDouble(3);
+                var cost = Math.Round(cans * avgUnitCost, 2);
+                profitLedger.Add(new ProfitLedgerItem
+                {
+                    OrderCode = r.GetString(0),
+                    CustomerName = r.GetString(1),
+                    CanCount = cans,
+                    Revenue = rev,
+                    Cost = cost,
+                    Profit = Math.Round(rev - cost, 2),
+                    PaymentMode = r.GetString(4),
+                    PaymentStatus = r.GetString(5),
+                    BookedAt = r.GetFieldValue<DateTimeOffset>(6).ToUniversalTime().ToString("O"),
+                    PaidAt = r.IsDBNull(7) ? null : r.GetFieldValue<DateTimeOffset>(7).ToUniversalTime().ToString("O"),
+                });
+            }
+        }
+
+        static double Pct(double part, double whole) => whole > 0 ? Math.Round((part / whole) * 100.0, 1) : 0;
+
+        var channelSplit = new List<RevenueBreakdownItem>();
+        await using (var chCmd = new NpgsqlCommand("""
+            SELECT order_type, COUNT(*), COALESCE(SUM(can_count), 0), COALESCE(SUM(total_amount), 0)
+            FROM orders
+            WHERE status != 'cancelled'
+            GROUP BY order_type
+            ORDER BY SUM(total_amount) DESC
+            """, conn))
+        await using (var r = await chCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                var rev = r.GetDouble(3);
+                channelSplit.Add(new RevenueBreakdownItem
+                {
+                    Label = r.GetString(0) == "commercial" ? "Commercial B2B" : "Home Delivery",
+                    Orders = r.GetInt64(1),
+                    Cans = r.GetInt64(2),
+                    Revenue = rev,
+                    SharePct = Pct(rev, grossRevenue),
+                });
+            }
+        }
+
+        var skuBreakdown = new List<RevenueBreakdownItem>();
+        await using (var skuCmd = new NpgsqlCommand("""
+            SELECT can_size, COUNT(*), COALESCE(SUM(can_count), 0), COALESCE(SUM(total_amount), 0)
+            FROM orders
+            WHERE status != 'cancelled'
+            GROUP BY can_size
+            ORDER BY SUM(total_amount) DESC
+            LIMIT 8
+            """, conn))
+        await using (var r = await skuCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                var rev = r.GetDouble(3);
+                skuBreakdown.Add(new RevenueBreakdownItem
+                {
+                    Label = r.GetString(0),
+                    Orders = r.GetInt64(1),
+                    Cans = r.GetInt64(2),
+                    Revenue = rev,
+                    SharePct = Pct(rev, grossRevenue),
+                });
+            }
+        }
+
+        var paymentBreakdown = new List<RevenueBreakdownItem>();
+        await using (var payCmd = new NpgsqlCommand("""
+            SELECT payment_mode, COUNT(*), COALESCE(SUM(can_count), 0), COALESCE(SUM(total_amount), 0)
+            FROM orders
+            WHERE status != 'cancelled'
+            GROUP BY payment_mode
+            ORDER BY SUM(total_amount) DESC
+            """, conn))
+        await using (var r = await payCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                var rev = r.GetDouble(3);
+                paymentBreakdown.Add(new RevenueBreakdownItem
+                {
+                    Label = r.GetString(0).ToUpperInvariant(),
+                    Orders = r.GetInt64(1),
+                    Cans = r.GetInt64(2),
+                    Revenue = rev,
+                    SharePct = Pct(rev, grossRevenue),
+                });
+            }
+        }
+
+        var topZones = new List<ZoneRevenueItem>();
+        await using (var zoneCmd = new NpgsqlCommand("""
+            SELECT area_name, MAX(pincode) AS pincode, COUNT(*), COALESCE(SUM(can_count), 0), COALESCE(SUM(total_amount), 0)
+            FROM orders
+            WHERE status != 'cancelled'
+            GROUP BY area_name
+            ORDER BY SUM(total_amount) DESC
+            LIMIT 8
+            """, conn))
+        await using (var r = await zoneCmd.ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                topZones.Add(new ZoneRevenueItem
+                {
+                    AreaName = r.GetString(0),
+                    Pincode = r.GetString(1),
+                    Orders = r.GetInt64(2),
+                    Cans = r.GetInt64(3),
+                    Revenue = r.GetDouble(4),
                 });
             }
         }
@@ -648,6 +880,11 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
             Period = normalizedPeriod,
             Summary = summary,
             Series = series,
+            ProfitLedger = profitLedger,
+            ChannelSplit = channelSplit,
+            SkuBreakdown = skuBreakdown,
+            PaymentBreakdown = paymentBreakdown,
+            TopZones = topZones,
             QueryTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
         };
     }
@@ -1499,6 +1736,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
             Id = r.GetInt64(r.GetOrdinal("id")),
             OrderCode = r.GetString(r.GetOrdinal("order_code")),
             OrderType = r.GetString(r.GetOrdinal("order_type")),
+            CustomerId = GetNullableInt64(r, "customer_id"),
             WhatsappNumber = r.GetString(r.GetOrdinal("whatsapp_number")),
             ContactPhone = r.GetString(r.GetOrdinal("contact_phone")),
             CustomerName = r.GetString(r.GetOrdinal("customer_name")),
