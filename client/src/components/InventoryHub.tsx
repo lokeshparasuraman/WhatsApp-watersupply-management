@@ -406,7 +406,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
       ) : subTab === 'stock' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Add Product / Stock Item Form */}
-          <form onSubmit={handleAddStockItem} className="glass-panel" style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <form onSubmit={handleAddStockItem} className="glass-panel responsive-form-bar">
             <div className="field-group" style={{ flex: '1 1 120px' }}>
               <label className="field-label">SKU Code</label>
               <input
@@ -482,7 +482,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
                 onChange={(e) => setNewSku({ ...newSku, unit_cost: Number(e.target.value) })}
               />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ height: 42 }}>
+            <button type="submit" className="btn btn-primary responsive-form-submit">
               <Plus size={15} />
               Add Product
             </button>
@@ -625,7 +625,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
       ) : subTab === 'po' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Create Supplier Purchase Order */}
-          <form onSubmit={handleCreatePo} className="glass-panel" style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <form onSubmit={handleCreatePo} className="glass-panel responsive-form-bar">
             <div className="field-group" style={{ flex: '1 1 180px' }}>
               <label className="field-label">Supplier</label>
               <AppleSelect<number>
@@ -692,7 +692,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
                 onChange={(e) => setNewPo({ ...newPo, expected_date: e.target.value })}
               />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ height: 42 }} disabled={suppliers.length === 0}>
+            <button type="submit" className="btn btn-primary responsive-form-submit" disabled={suppliers.length === 0}>
               <ShoppingCart size={15} />
               Place Order (₹{(newPo.quantity * newPo.unit_cost).toLocaleString('en-IN')})
             </button>
@@ -805,7 +805,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Add Supplier Form */}
-          <form onSubmit={handleAddSupplier} className="glass-panel" style={{ padding: 18, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <form onSubmit={handleAddSupplier} className="glass-panel responsive-form-bar">
             <div className="field-group" style={{ flex: '1 1 170px' }}>
               <label className="field-label">Supplier / Plant Name</label>
               <input
@@ -851,7 +851,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
                 onChange={(e) => setNewSupplier({ ...newSupplier, area_name: e.target.value })}
               />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ height: 42 }} disabled={newSupplier.phone.length !== 10}>
+            <button type="submit" className="btn btn-primary responsive-form-submit" disabled={newSupplier.phone.length !== 10}>
               <Plus size={15} />
               Add Supplier
             </button>
