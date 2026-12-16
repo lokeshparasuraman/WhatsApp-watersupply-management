@@ -1,14 +1,40 @@
-# Waters — Water Can Supply Automation Platform
+# Waters — Water Can Supply & Dispatch Platform
 
-A real-time water can supply, dispatch, inventory, and delivery management platform built with **ASP.NET Core 8**, **PostgreSQL**, **SignalR WebSockets**, and **React + TypeScript + Vite**.
+A real-time water can booking, delivery dispatch, closed-loop depot stock, supplier procurement, and revenue/profit tracking platform designed for bottled water & 20L jar distributors.
 
 ---
 
-## Tech Stack
+## What It Uses
 
-- **Backend:** ASP.NET Core 8 (`server/Waters.Api`), Npgsql (`PostgreSQL`), SignalR (`/hubs/waters`)
-- **Frontend:** React 19, TypeScript, Vite (`client/`), Lucide icons, `@microsoft/signalr`
-- **Security:** HMAC-SHA256 OTP hashing with 5-attempt lockout, SHA-256 expiring session tokens (7 days), TLS-enforced remote PostgreSQL, rate limiting (`global` + `auth`), strict CORS, security headers, and `audit_logs`
+| Layer | Technology | What It Does |
+|---|---|---|
+| **Frontend UI** | React 19 + TypeScript + Vite (`client/`) | Responsive Owner Dashboard & mobile Delivery Partner Portal with Apple-style Light/Dark UI |
+| **Backend API** | ASP.NET Core 8 (`server/Waters.Api`) | REST APIs for orders, stock, suppliers, CRM, routes, alerts, and authentication |
+| **Database** | PostgreSQL (`Npgsql`) on Neon/Postgres | Normalized tables for `customers`, `orders`, `stock_items`, `suppliers`, `supplier_orders`, `stock_movements`, `payment_transactions`, `delivery_agents`, `subscriptions`, `leads`, `support_queries` |
+| **Real-Time Sync** | SignalR WebSockets (`/hubs/waters`) | Instant live updates across Owner Dashboard & Delivery Portal whenever an order, stock item, or alert changes |
+| **WhatsApp Bot & Alerts** | BhashSMS WhatsApp Business API | Receives customer WhatsApp bookings/queries via webhook and sends order status updates & OTPs |
+| **Security** | HMAC-SHA256 OTP, SHA-256 Tokens, Rate Limiting | 5-attempt OTP lockout, 7-day expiring delivery tokens, TLS-enforced PostgreSQL, strict CORS, security headers, and `audit_logs` |
+
+---
+
+## How It Works (End-to-End Flow)
+
+1. **Order Comes In:**
+   - A customer books via **WhatsApp** (`POST /api/whatsapp/webhook`) or an operator enters a walk-in/call order using **+ Phone Order** in the Owner Dashboard.
+   - The backend automatically creates/updates the customer in the `customers` table and stores the order in `orders` linked by `customer_id`.
+2. **Real-Time Dispatch:**
+   - SignalR immediately pushes `OrderChanged` to all connected browsers—no page refresh needed.
+   - The owner assigns the order manually or uses **Smart Auto-Assign** (Nearest Distance, Pincode Match, or Area Match) or **Cluster Dispatch**.
+3. **Delivery Partner Execution (`/delivery`):**
+   - Drivers sign in with their 10-digit mobile number + 6-digit OTP.
+   - Drivers open Google/Apple Maps from the stop card, update status (`Picked → In Transit → Out for Delivery → Delivered`), record **empty cans returned** and **COD cash collected**.
+   - On delivery, the customer's `cans_held` ledger and payment status update automatically, and a WhatsApp confirmation is sent.
+4. **Closed-Loop Depot Stock & Suppliers:**
+   - Every product tracks **Filled Ready**, **Empty at Depot**, **Damaged/Leak**, **Batch No.**, and **Best Before** date.
+   - **Actual Available (Our Side)** automatically subtracts active unshipped orders (`committedCans`) from your filled depot stock so you never oversell.
+   - You can place **Refill Exchange** (swap empty jars for filled jars) or **New Purchase** orders with bottling plants and receive them through a **GRN (Goods Receipt Note)** with quality check.
+5. **Date-Wise Revenue, Payments & Profit:**
+   - Every order's **Order Date (Came)**, **Paid Date (Paid to Us)**, **Revenue**, **Cost**, and **Profit** are tracked in PostgreSQL and aggregated by **Day**, **Month**, or **Year** with CSV export.
 
 ---
 
@@ -16,13 +42,13 @@ A real-time water can supply, dispatch, inventory, and delivery management platf
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - [Node.js 20+](https://nodejs.org/)
-- A **PostgreSQL** database (local or hosted such as Neon / Supabase)
+- A **PostgreSQL** database (Neon, Supabase, or local PostgreSQL)
 
 ---
 
 ## Configuration (`.env`)
 
-All environment configuration lives in a single **`.env`** file at the project root (gitignored).
+All settings live in a single **`.env`** file at the project root (gitignored).
 
 ```env
 PORT=4000
@@ -61,7 +87,7 @@ DEMO_AGENT_NAME=Demo Partner
 
 ## Running Locally (PC & Mobile)
 
-### 1. Install Frontend Dependencies (first time)
+### 1. Install Dependencies (First Time)
 ```powershell
 npm install
 npm --prefix client install
@@ -100,16 +126,19 @@ npm start
 - **Filter Tabs:** Switch between `Active Now`, `All Orders`, `Home`, `Commercial`, `Unassigned`, and `Cancelled`.
 - **+ Phone Order:** Book walk-in or phone-call orders with strict `+91` 10-digit mobile validation, can size, quantity, payment mode (`COD`, `UPI`, `Wallet`, `Credit`), address, and delivery slot.
 - **Smart Auto-Assignment:** Bulk-assign unassigned orders by **Nearest Distance**, **Pincode Match**, or **Area Name Match**, or assign individually via the **Assign** modal.
-- **Order Actions:** Update order status (`Order Made → Picked → In Transit → Out for Delivery → Delivered`), edit order details, cancel with reason, or delete orders. All changes sync live via SignalR.
+- **Order Actions:** Advance status (`Order Made → Picked → In Transit → Out for Delivery → Delivered`), edit details, cancel with reason, or delete orders. All changes sync live via SignalR.
 
 ### 2. Revenue
-- View **Today**, **This Month**, and **This Year** revenue totals alongside **Paid vs Pending** collections.
-- Switch chart/table breakdowns between **Per Day**, **Per Month**, and **Per Year**.
+- **KPI Strip:** View **Today**, **This Month**, and **This Year** revenue alongside **Paid vs Pending** collections, **Procurement Spend**, **Est. Gross Profit**, and **Fulfillment Rate**.
+- **Sales Trend (`Per Day` / `Per Month` / `Per Year`):** Shows orders, cans sold, paid revenue, estimated cost, and profit for each period, with one-click **Export CSV**.
+- **Date-Wise Revenue, Payments & Profit:** Lists each order with **Order Date (Came)**, **Paid Date (Paid to Us)**, payment mode, revenue, cost, and profit.
+- **Channel, SKU, Payment & Zone Breakdowns:** Compare Home vs Commercial B2B sales, top-selling jar sizes, payment methods, and highest-revenue delivery zones.
 
 ### 3. Stock & Suppliers
-- **Products & Stock:** Add water cans, jars, bottle cases, or accessories with SKU, category, unit, opening quantity, reorder alert threshold, and unit cost. Use `+25` / `-10` for quick stock adjustments, edit or delete products, and audit the **Recent Stock Movements** ledger.
-- **Suppliers:** Register water plants/vendors with 10-digit mobile numbers, edit or delete suppliers, view total POs and spend, or click **Purchase** to start a purchase order for that supplier.
-- **Supplier Orders (Purchase Orders):** Select a supplier and product, set quantity, unit cost, and expected delivery date to create a `PO-10001+` order. Mark orders **In Transit** or **Receive Stock** — receiving a PO atomically increments your product stock and records a restock movement.
+- **Depot KPI Strip:** Shows **Actual Available (Our Side)** (`Filled at Depot − Committed Active Orders`), **Filled at Depot** (`Total physical` including empties), **Empty at Depot**, **With Customers**, **Damaged / Leak**, **Low / Expiring**, and **Stock Value**.
+- **Products & Stock:** Add products (`Returnable Jars`, `5L / Mini Jars`, `PET Bottle Cases`, `Dispensers & Pumps`) with SKU, filled qty, empty qty, plant cost, MRP, batch number, and best-before date. Use `-10 Van`, `+10 Empty`, `Leak`, or **Edit** to manage stock, and audit the **Depot Stock Movement Ledger**.
+- **Supplier Orders (PO / GRN):** Create **Refill Exchange** (empty-for-filled jar swaps) or **New Purchase** POs (`PO-10001+`), mark **In Transit**, and complete **Receive (GRN)** with batch number, expiry, damaged count, empties swapped, and seal/TDS QC status.
+- **Bottling Plants & Suppliers:** Register suppliers with 10-digit mobile numbers, GST, FSSAI license, and payment terms (`Net 7`, `Net 15`, `COD`).
 
 ### 4. Routes & AI
 - **Cluster Dispatch:** Group active orders by proximity radius (`2–8 km`) or area/pincode and batch-assign an entire cluster to a delivery partner.
@@ -119,12 +148,12 @@ npm start
 ### 5. Ledger & CRM
 - **Can & Deposit Ledger:** Track customer cans held, security deposits, prepaid wallet balances, and credit dues; record empty can returns and wallet top-ups.
 - **Daily Reconciliation:** Compare UPI, COD cash, wallet collections, and pending receivables with transaction history.
-- **Subscriptions:** Pause/resume recurring daily, alternate-day, or weekly deliveries and generate due orders.
+- **Subscriptions:** Pause/resume recurring daily, alternate-day, or weekly deliveries and run due orders.
 - **Field Leads CRM:** Capture new shop/residential leads (10-digit mobile), send WhatsApp onboarding invites, and convert leads into customers.
 
 ### 6. Delivery Portal (`/delivery`)
 - Dedicated mobile-friendly portal for delivery partners.
-- **Sign In:** Enter registered 10-digit mobile number → verify 6-digit OTP (if `DEMO_LOGIN_ENABLED=true`, use phone `9999999999` and OTP `123456`).
+- **Sign In:** Enter registered 10-digit mobile number → verify 6-digit OTP (when `DEMO_LOGIN_ENABLED=true`, use phone `9999999999` and OTP `123456`).
 - **Managing Stops:** Filter by `Pending`, `All Stops`, or `Delivered`. Tap any order card to open **Google Maps** or **Apple Maps** navigation, advance delivery status, record **empty cans returned** and **COD cash collected**, or log a failed delivery reason.
 
 ### 7. Alerts
@@ -132,5 +161,5 @@ npm start
 
 ### 8. Light & Dark Mode
 - Defaults automatically to your device's system theme (`Light` or `Dark`).
-- **Desktop:** Click the subtle `Sun` / `Moon` icon inside the top navigation menu.
+- **Desktop:** Click the `Sun` / `Moon` icon in the top navigation bar.
 - **Mobile:** Open the menu (`≡`) and tap **Switch to Light Mode / Dark Mode** under **Appearance**.
