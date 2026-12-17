@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CalendarSync,
   CheckCircle2,
   Coins,
+  MapPin,
   PackageCheck,
   Play,
   Plus,
   Send,
+  Star,
+  Trash2,
   UserPlus,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
-import type { CustomerRecord, LeadRecord, PaymentTransaction, SubscriptionRecord } from '../types';
+import type { CustomerAddressRecord, CustomerRecord, LeadRecord, PaymentTransaction, SubscriptionRecord } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 type LedgerSubTab = 'cans' | 'finance' | 'subscriptions' | 'leads';
 
@@ -59,6 +65,18 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
   } | null>(null);
 
   const [newLead, setNewLead] = useState({ name: '', phone: '', area_name: 'Indiranagar', pincode: '560038', notes: '' });
+  const [addressModalCustomer, setAddressModalCustomer] = useState<CustomerRecord | null>(null);
+  const [customerAddresses, setCustomerAddresses] = useState<CustomerAddressRecord[]>([]);
+  const [addressBusy, setAddressBusy] = useState(false);
+  const [newAddress, setNewAddress] = useState({
+    label: 'Office',
+    address: '',
+    area_name: '',
+    pincode: '',
+    landmark: '',
+    is_default: false,
+  });
+  useScrollLock(addressModalCustomer !== null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -93,6 +111,77 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
     await api.recordCanReturn(c.id, 1);
     onNotify(`Recorded 1 empty can returned by ${c.name}`);
     await loadAll();
+  };
+
+  const openAddressModal = async (c: CustomerRecord) => {
+    setAddressModalCustomer(c);
+    setAddressBusy(true);
+    setNewAddress({
+      label: 'Office',
+      address: '',
+      area_name: c.area_name || '',
+      pincode: c.pincode || '',
+      landmark: '',
+      is_default: false,
+    });
+    try {
+      const res = await api.getCustomerAddresses(c.id);
+      setCustomerAddresses(res.data);
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setAddressBusy(false);
+    }
+  };
+
+  const handleAddCustomerAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addressModalCustomer) return;
+    setAddressBusy(true);
+    try {
+      await api.addCustomerAddress(addressModalCustomer.id, newAddress);
+      const res = await api.getCustomerAddresses(addressModalCustomer.id);
+      setCustomerAddresses(res.data);
+      setNewAddress((prev) => ({ ...prev, label: 'Other', address: '', landmark: '', is_default: false }));
+      onNotify(`Saved new address for ${addressModalCustomer.name}`);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setAddressBusy(false);
+    }
+  };
+
+  const handleSetDefaultAddress = async (addressId: number) => {
+    if (!addressModalCustomer) return;
+    setAddressBusy(true);
+    try {
+      await api.setDefaultCustomerAddress(addressModalCustomer.id, addressId);
+      const res = await api.getCustomerAddresses(addressModalCustomer.id);
+      setCustomerAddresses(res.data);
+      onNotify(`Updated default delivery address for ${addressModalCustomer.name}`);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setAddressBusy(false);
+    }
+  };
+
+  const handleDeleteCustomerAddress = async (addressId: number) => {
+    if (!addressModalCustomer) return;
+    setAddressBusy(true);
+    try {
+      await api.deleteCustomerAddress(addressModalCustomer.id, addressId);
+      const res = await api.getCustomerAddresses(addressModalCustomer.id);
+      setCustomerAddresses(res.data);
+      onNotify(`Removed saved address for ${addressModalCustomer.name}`);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setAddressBusy(false);
+    }
   };
 
   const handleToggleSub = async (sub: SubscriptionRecord) => {
@@ -235,6 +324,10 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
                             <Wallet size={13} />
                             +₹500
                           </button>
+                          <button type="button" className="btn btn-glass btn-sm" onClick={() => void openAddressModal(c)}>
+                            <MapPin size={13} />
+                            Addresses
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -278,6 +371,10 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
                       <button type="button" className="btn btn-soft-blue btn-sm" style={{ flex: '1 1 100px' }} onClick={() => handleTopup(c)}>
                         <Wallet size={13} />
                         +₹500
+                      </button>
+                      <button type="button" className="btn btn-glass btn-sm" style={{ flex: '1 1 110px' }} onClick={() => void openAddressModal(c)}>
+                        <MapPin size={13} />
+                        Addresses
                       </button>
                     </div>
                   </div>
@@ -520,6 +617,140 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
           </div>
         </div>
       )}
+
+      {addressModalCustomer &&
+        createPortal(
+          <div className="modal-backdrop" onClick={() => setAddressModalCustomer(null)}>
+            <div
+              className="glass-panel-strong modal-content modal-sheet-form"
+              style={{ maxWidth: 560 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-sheet-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <MapPin size={18} color="var(--accent-blue)" />
+                  <div>
+                    <h3 style={{ fontSize: 17, fontWeight: 700 }}>{addressModalCustomer.name} — Saved Addresses</h3>
+                    <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      {addressModalCustomer.whatsapp_number} · Switch default or add multiple delivery locations
+                    </p>
+                  </div>
+                </div>
+                <button type="button" className="apple-theme-btn" onClick={() => setAddressModalCustomer(null)} aria-label="Close">
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="modal-sheet-body">
+                {customerAddresses.length === 0 ? (
+                  <div className="glass-card" style={{ padding: 14, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
+                    {addressBusy ? 'Loading saved addresses...' : 'No saved addresses yet. Add one below.'}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {customerAddresses.map((addr) => (
+                      <div key={addr.id} className="glass-card" style={{ padding: '12px 14px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontWeight: 700, fontSize: 14 }}>{addr.label}</span>
+                            {addr.is_default && (
+                              <span className="pill pill-delivered">
+                                <Star size={11} />
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {!addr.is_default && (
+                              <button
+                                type="button"
+                                className="btn btn-soft-blue btn-sm"
+                                disabled={addressBusy}
+                                onClick={() => void handleSetDefaultAddress(addr.id)}
+                              >
+                                Set Default
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              style={{ color: 'var(--accent-rose)' }}
+                              disabled={addressBusy}
+                              onClick={() => void handleDeleteCustomerAddress(addr.id)}
+                              aria-label="Delete address"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 13, marginTop: 6 }}>{addr.address}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {addr.area_name} {addr.pincode ? `(${addr.pincode})` : ''}
+                          {addr.landmark ? ` · ${addr.landmark}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form onSubmit={handleAddCustomerAddress} className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>Add New Address</div>
+                  <div className="modal-pair-row">
+                    <input
+                      className="glass-input"
+                      required
+                      placeholder="Label (Home, Office, Shop)"
+                      value={newAddress.label}
+                      onChange={(e) => setNewAddress({ ...newAddress, label: e.target.value })}
+                    />
+                    <input
+                      className="glass-input"
+                      required
+                      placeholder="Pincode"
+                      value={newAddress.pincode}
+                      onChange={(e) => setNewAddress({ ...newAddress, pincode: e.target.value })}
+                    />
+                  </div>
+                  <input
+                    className="glass-input"
+                    required
+                    placeholder="Door No, Building, Street Address"
+                    value={newAddress.address}
+                    onChange={(e) => setNewAddress({ ...newAddress, address: e.target.value })}
+                  />
+                  <div className="modal-pair-row">
+                    <input
+                      className="glass-input"
+                      required
+                      placeholder="Area Name"
+                      value={newAddress.area_name}
+                      onChange={(e) => setNewAddress({ ...newAddress, area_name: e.target.value })}
+                    />
+                    <input
+                      className="glass-input"
+                      placeholder="Landmark (optional)"
+                      value={newAddress.landmark}
+                      onChange={(e) => setNewAddress({ ...newAddress, landmark: e.target.value })}
+                    />
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={newAddress.is_default}
+                      onChange={(e) => setNewAddress({ ...newAddress, is_default: e.target.checked })}
+                    />
+                    Set as default delivery address
+                  </label>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={addressBusy}>
+                    <Plus size={14} />
+                    Save Address
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

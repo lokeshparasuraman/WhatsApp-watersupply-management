@@ -64,6 +64,7 @@ export const api = {
     festival_name?: string;
     people_count?: number;
     address: string;
+    address_label?: string;
     area_name: string;
     pincode: string;
     landmark?: string;
@@ -314,6 +315,45 @@ export const api = {
     return request<{ id: number; cans_held: number }>(`/api/customers/${customerId}/cans`, {
       method: 'POST',
       body: JSON.stringify({ returnedCans, depositDelta }),
+    });
+  },
+
+  getCustomerAddresses(customerId: number) {
+    return request<{ data: import('./types').CustomerAddressRecord[] }>(`/api/customers/${customerId}/addresses`);
+  },
+
+  getCustomerAddressesByPhone(phone: string) {
+    return request<{ customer: CustomerRecord | null; data: import('./types').CustomerAddressRecord[] }>(
+      `/api/customers/by-phone/${encodeURIComponent(phone)}/addresses`
+    );
+  },
+
+  addCustomerAddress(
+    customerId: number,
+    payload: {
+      label: string;
+      address: string;
+      area_name: string;
+      pincode: string;
+      landmark?: string;
+      is_default?: boolean;
+    }
+  ) {
+    return request<{ address: import('./types').CustomerAddressRecord }>(`/api/customers/${customerId}/addresses`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  setDefaultCustomerAddress(customerId: number, addressId: number) {
+    return request<{ updated: boolean; addressId: number }>(`/api/customers/${customerId}/addresses/${addressId}/default`, {
+      method: 'POST',
+    });
+  },
+
+  deleteCustomerAddress(customerId: number, addressId: number) {
+    return request<{ deleted: boolean; addressId: number }>(`/api/customers/${customerId}/addresses/${addressId}`, {
+      method: 'DELETE',
     });
   },
 

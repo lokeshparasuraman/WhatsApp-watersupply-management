@@ -10,7 +10,7 @@ A real-time water can booking, delivery dispatch, closed-loop depot stock, suppl
 |---|---|---|
 | **Frontend UI** | React 19 + TypeScript + Vite (`client/`) | Responsive Owner Dashboard & mobile Delivery Partner Portal with Apple-style Light/Dark UI |
 | **Backend API** | ASP.NET Core 8 (`server/Waters.Api`) | REST APIs for orders, stock, suppliers, CRM, routes, alerts, and authentication |
-| **Database** | PostgreSQL (`Npgsql`) on Neon/Postgres | Normalized tables for `customers`, `orders`, `stock_items`, `suppliers`, `supplier_orders`, `stock_movements`, `payment_transactions`, `delivery_agents`, `subscriptions`, `leads`, `support_queries` |
+| **Database** | PostgreSQL (`Npgsql`) on Neon/Postgres | Normalized tables for `customers`, `customer_addresses`, `orders`, `stock_items`, `suppliers`, `supplier_orders`, `stock_movements`, `payment_transactions`, `delivery_agents`, `subscriptions`, `leads`, `support_queries` |
 | **Real-Time Sync** | SignalR WebSockets (`/hubs/waters`) | Instant live updates across Owner Dashboard & Delivery Portal whenever an order, stock item, or alert changes |
 | **WhatsApp Bot & Alerts** | BhashSMS WhatsApp Business API | Receives customer WhatsApp bookings/queries via webhook and sends order status updates & OTPs |
 | **Security** | HMAC-SHA256 OTP, SHA-256 Tokens, Rate Limiting | 5-attempt OTP lockout, 7-day expiring delivery tokens, TLS-enforced PostgreSQL, strict CORS, security headers, and `audit_logs` |
@@ -124,7 +124,7 @@ npm start
 
 ### 1. Orders (Owner Command Center)
 - **Filter Tabs:** Switch between `Active Now`, `All Orders`, `Home`, `Commercial`, `Unassigned`, and `Cancelled`.
-- **+ Phone Order:** Book walk-in or phone-call orders with strict `+91` 10-digit mobile validation, can size, quantity, payment mode (`COD`, `UPI`, `Wallet`, `Credit`), address, and delivery slot.
+- **+ Phone Order:** Book walk-in or phone-call orders with strict `+91` 10-digit mobile validation, automatic saved-address switcher (`Home`, `Office`, `Shop`, or **New Address** with custom label), can size, quantity, payment mode (`COD`, `UPI`, `Wallet`, `Credit`), and delivery slot. Returning WhatsApp customers can also pick or switch between their saved addresses right in the chat flow.
 - **Smart Auto-Assignment:** Bulk-assign unassigned orders by **Nearest Distance**, **Pincode Match**, or **Area Name Match**, or assign individually via the **Assign** modal.
 - **Order Actions:** Advance status (`Order Made → Picked → In Transit → Out for Delivery → Delivered`), edit details, cancel with reason, or delete orders. All changes sync live via SignalR.
 
@@ -146,7 +146,7 @@ npm start
 - **Demand & Reminders:** View tomorrow's area-wise can demand forecast, recommended vehicles, proactive low-water reorder reminders, and churn alerts.
 
 ### 5. Ledger & CRM
-- **Can & Deposit Ledger:** Track customer cans held, security deposits, prepaid wallet balances, and credit dues; record empty can returns and wallet top-ups.
+- **Can & Deposit Ledger:** Track customer cans held, security deposits, prepaid wallet balances, and credit dues; record empty can returns, wallet top-ups, and manage multiple saved delivery **Addresses** (`Home`, `Office`, `Shop`, set default, or delete).
 - **Daily Reconciliation:** Compare UPI, COD cash, wallet collections, and pending receivables with transaction history.
 - **Subscriptions:** Pause/resume recurring daily, alternate-day, or weekly deliveries and run due orders.
 - **Field Leads CRM:** Capture new shop/residential leads (10-digit mobile), send WhatsApp onboarding invites, and convert leads into customers.

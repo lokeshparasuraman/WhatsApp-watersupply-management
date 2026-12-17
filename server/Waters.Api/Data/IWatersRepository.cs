@@ -65,6 +65,11 @@ public interface IWatersRepository
     Task AddCustomerWalletBalanceAsync(long customerId, double amount);
     Task UpdateCustomerCansAsync(long customerId, int newCansHeld, int newCansReturnedTotal, double newDepositAmount);
     Task ApplyOrderDeliveredToCustomerAsync(string whatsappNumber, int cansDelivered, int cansReturned, DateTimeOffset deliveredAt);
+    Task<List<CustomerAddressRecord>> GetCustomerAddressesAsync(long customerId);
+    Task<(CustomerRecord? Customer, List<CustomerAddressRecord> Addresses)> GetCustomerAddressesByPhoneAsync(string whatsappNumber);
+    Task<CustomerAddressRecord> UpsertCustomerAddressAsync(long customerId, CustomerAddressRequest input, long? addressId = null);
+    Task<bool> SetDefaultCustomerAddressAsync(long customerId, long addressId);
+    Task<bool> DeleteCustomerAddressAsync(long customerId, long addressId);
 
     // Subscriptions
     Task<List<SubscriptionRecord>> GetSubscriptionsAsync(bool activeOnly = false);

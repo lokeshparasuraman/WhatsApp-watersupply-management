@@ -15,6 +15,7 @@ public sealed class CreateOrderRequest
     [JsonPropertyName("festival_name")] public string? FestivalName { get; set; }
     [JsonPropertyName("people_count")] public int? PeopleCount { get; set; }
     [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("address_label")] public string? AddressLabel { get; set; }
     [JsonPropertyName("area_name")] public string? AreaName { get; set; }
     [JsonPropertyName("pincode")] public string? Pincode { get; set; }
     [JsonPropertyName("landmark")] public string? Landmark { get; set; }
@@ -33,6 +34,7 @@ public sealed class UpdateOrderRequest
     [JsonPropertyName("festival_name")] public string? FestivalName { get; set; }
     [JsonPropertyName("people_count")] public int? PeopleCount { get; set; }
     [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("address_label")] public string? AddressLabel { get; set; }
     [JsonPropertyName("area_name")] public string? AreaName { get; set; }
     [JsonPropertyName("pincode")] public string? Pincode { get; set; }
     [JsonPropertyName("landmark")] public string? Landmark { get; set; }
@@ -115,6 +117,7 @@ public sealed class CreateSubscriptionRequest
     [JsonPropertyName("frequency")] public string? Frequency { get; set; }
     [JsonPropertyName("preferred_time")] public string? PreferredTime { get; set; }
     [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("address_label")] public string? AddressLabel { get; set; }
     [JsonPropertyName("area_name")] public string? AreaName { get; set; }
     [JsonPropertyName("pincode")] public string? Pincode { get; set; }
     [JsonPropertyName("landmark")] public string? Landmark { get; set; }
@@ -403,6 +406,18 @@ public sealed class CustomerUpsertInput
     public double? Lat { get; set; }
     public double? Lng { get; set; }
     public string PreferredLang { get; set; } = "en";
+}
+
+public sealed class CustomerAddressRequest
+{
+    [JsonPropertyName("label")] public string? Label { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("area_name")] public string? AreaName { get; set; }
+    [JsonPropertyName("pincode")] public string? Pincode { get; set; }
+    [JsonPropertyName("landmark")] public string? Landmark { get; set; }
+    [JsonPropertyName("lat")] public double? Lat { get; set; }
+    [JsonPropertyName("lng")] public double? Lng { get; set; }
+    [JsonPropertyName("is_default")] public bool? IsDefault { get; set; }
 }
 
 // --- Suppliers & Stock Management ---

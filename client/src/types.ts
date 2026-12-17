@@ -110,6 +110,21 @@ export interface CustomerRecord {
   preferred_lang: string;
 }
 
+export interface CustomerAddressRecord {
+  id: number;
+  customer_id: number;
+  label: string;
+  address: string;
+  area_name: string;
+  pincode: string;
+  landmark: string;
+  lat: number | null;
+  lng: number | null;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SubscriptionRecord {
   id: number;
   whatsapp_number: string;

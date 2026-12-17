@@ -122,6 +122,7 @@ public sealed partial class ChatbotService
             "ASK_PEOPLE_COUNT" => await HandlePeopleCountAsync(from, text, draft),
             "ASK_CAN_SIZE" => await HandleCanSizeAsync(from, text, lower, draft),
             "ASK_CAN_COUNT" => await HandleCanCountAsync(from, text, draft),
+            "ASK_SAVED_ADDRESS" => await HandleSavedAddressSelectionAsync(from, text, lower, draft),
             "ASK_ADDRESS" => await HandleAddressAsync(from, text, draft),
             "ASK_AREA" => await HandleAreaAsync(from, text, draft),
             "ASK_PINCODE" => await HandlePincodeAsync(from, text, draft),
@@ -422,12 +423,71 @@ public sealed partial class ChatbotService
         }
 
         draft.CanCount = count;
+
+        var (_, savedAddresses) = await _repo.GetCustomerAddressesByPhoneAsync(from);
+        if (savedAddresses.Count > 0)
+        {
+            await SaveSessionAsync(from, "ASK_SAVED_ADDRESS", draft);
+            var lines = savedAddresses.Select((a, idx) =>
+                $"{idx + 1}. [{a.Label}] {a.Address}, {a.AreaName} ({a.Pincode}){(a.IsDefault ? " ⭐" : string.Empty)}");
+            var savedReply =
+                "Choose a Saved Delivery Address (reply 1, 2... or \"NEW\" to enter a new address):\n\n" +
+                string.Join("\n", lines);
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = savedReply });
+            return new ChatbotReply(savedReply, "ASK_SAVED_ADDRESS");
+        }
+
         await SaveSessionAsync(from, "ASK_ADDRESS", draft);
         var reply = draft.OrderType == "commercial"
             ? "Please enter the Commercial / Business Delivery Address:"
             : "Please enter your Home Delivery Address (House/Flat No, Street):";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_ADDRESS");
+    }
+
+    private async Task<ChatbotReply> HandleSavedAddressSelectionAsync(string from, string text, string lower, ChatbotDraft draft)
+    {
+        if (lower == "new" || lower.Contains("new address") || lower == "other")
+        {
+            await SaveSessionAsync(from, "ASK_ADDRESS", draft);
+            var askNew = draft.OrderType == "commercial"
+                ? "Please enter the new Commercial / Business Delivery Address:"
+                : "Please enter your new Delivery Address (House/Flat No, Street):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = askNew });
+            return new ChatbotReply(askNew, "ASK_ADDRESS");
+        }
+
+        var (_, savedAddresses) = await _repo.GetCustomerAddressesByPhoneAsync(from);
+        if (int.TryParse(GeoHelper.ExtractDigits(text), out var idx) && idx >= 1 && idx <= savedAddresses.Count)
+        {
+            var chosen = savedAddresses[idx - 1];
+            draft.Address = chosen.Address;
+            draft.AreaName = chosen.AreaName;
+            draft.Pincode = chosen.Pincode;
+            draft.Landmark = chosen.Landmark;
+
+            if (draft.IsSubscription == true)
+            {
+                draft.PreferredDate = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+                await SaveSessionAsync(from, "ASK_TIME", draft);
+                const string subReply =
+                    "Address selected! Choose Preferred Subscription Time Slot:\n" +
+                    "1. 07:00 AM - 09:00 AM\n2. 09:00 AM - 11:00 AM\n3. 11:00 AM - 01:00 PM\n4. 02:00 PM - 04:00 PM\n5. 04:00 PM - 06:00 PM";
+                await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = subReply });
+                return new ChatbotReply(subReply, "ASK_TIME");
+            }
+
+            await SaveSessionAsync(from, "ASK_DATE", draft);
+            var today = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+            var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+            var dateReply = $"Delivering to [{chosen.Label}] {chosen.Address}.\n\nPreferred Delivery Date:\nReply \"today\" ({today}), \"tomorrow\" ({tomorrow}), or YYYY-MM-DD:";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = dateReply });
+            return new ChatbotReply(dateReply, "ASK_DATE");
+        }
+
+        const string invalidReply = "Reply with the address number (e.g. 1) or \"NEW\" to enter a different address:";
+        await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = invalidReply });
+        return new ChatbotReply(invalidReply, "ASK_SAVED_ADDRESS");
     }
 
     private async Task<ChatbotReply> HandleAddressAsync(string from, string text, ChatbotDraft draft)

@@ -43,6 +43,7 @@ public sealed class OrderRecord
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("contact_phone")] public string ContactPhone { get; set; } = string.Empty;
     [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = string.Empty;
+    [JsonIgnore] public string? AddressLabel { get; set; }
     [JsonPropertyName("can_size")] public string CanSize { get; set; } = "20L Can";
     [JsonPropertyName("can_count")] public int CanCount { get; set; }
     [JsonPropertyName("festival_name")] public string? FestivalName { get; set; }
@@ -97,6 +98,7 @@ public sealed class CustomerAlertRecord
     [JsonPropertyName("id")] public long Id { get; set; }
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = string.Empty;
+    [JsonIgnore] public string? AddressLabel { get; set; }
     [JsonPropertyName("order_code")] public string? OrderCode { get; set; }
     [JsonPropertyName("message")] public string Message { get; set; } = string.Empty;
     [JsonPropertyName("reply")] public string? Reply { get; set; }
@@ -148,11 +150,28 @@ public sealed class CustomerRecord
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
 }
 
+public sealed class CustomerAddressRecord
+{
+    [JsonPropertyName("id")] public long Id { get; set; }
+    [JsonPropertyName("customer_id")] public long CustomerId { get; set; }
+    [JsonPropertyName("label")] public string Label { get; set; } = "Home";
+    [JsonPropertyName("address")] public string Address { get; set; } = string.Empty;
+    [JsonPropertyName("area_name")] public string AreaName { get; set; } = string.Empty;
+    [JsonPropertyName("pincode")] public string Pincode { get; set; } = string.Empty;
+    [JsonPropertyName("landmark")] public string Landmark { get; set; } = string.Empty;
+    [JsonPropertyName("lat")] public double? Lat { get; set; }
+    [JsonPropertyName("lng")] public double? Lng { get; set; }
+    [JsonPropertyName("is_default")] public bool IsDefault { get; set; }
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("updated_at")] public string UpdatedAt { get; set; } = string.Empty;
+}
+
 public sealed class SubscriptionRecord
 {
     [JsonPropertyName("id")] public long Id { get; set; }
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = string.Empty;
+    [JsonIgnore] public string? AddressLabel { get; set; }
     [JsonPropertyName("can_size")] public string CanSize { get; set; } = "20L Can";
     [JsonPropertyName("can_count")] public int CanCount { get; set; } = 2;
     [JsonPropertyName("frequency")] public string Frequency { get; set; } = "alternate";
@@ -189,6 +208,7 @@ public sealed class PaymentTransactionRecord
     [JsonPropertyName("order_code")] public string? OrderCode { get; set; }
     [JsonPropertyName("whatsapp_number")] public string WhatsappNumber { get; set; } = string.Empty;
     [JsonPropertyName("customer_name")] public string CustomerName { get; set; } = string.Empty;
+    [JsonIgnore] public string? AddressLabel { get; set; }
     [JsonPropertyName("amount")] public double Amount { get; set; }
     [JsonPropertyName("payment_mode")] public string PaymentMode { get; set; } = "cod";
     [JsonPropertyName("tx_type")] public string TxType { get; set; } = "order_payment";

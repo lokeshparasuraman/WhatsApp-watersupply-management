@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PhoneCall, X } from 'lucide-react';
+import { MapPin, PhoneCall, Plus, X } from 'lucide-react';
 import { api } from '../api';
+import type { CustomerAddressRecord } from '../types';
 import { AppleSelect } from './AppleSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
@@ -19,14 +20,56 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
   const [businessName, setBusinessName] = useState('');
   const [peopleCount, setPeopleCount] = useState(80);
   const [address, setAddress] = useState('');
+  const [addressLabel, setAddressLabel] = useState('Home');
   const [areaName, setAreaName] = useState('Indiranagar');
   const [pincode, setPincode] = useState('560038');
   const [landmark, setLandmark] = useState('');
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddressRecord[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | 'new'>('new');
   const [preferredDate, setPreferredDate] = useState(new Date().toISOString().slice(0, 10));
   const [preferredTime, setPreferredTime] = useState('09:00 AM - 11:00 AM');
   const [paymentMode, setPaymentMode] = useState('cod');
   const [busy, setBusy] = useState(false);
   useScrollLock(true);
+
+  const applySavedAddress = (addr: CustomerAddressRecord) => {
+    setSelectedAddressId(addr.id);
+    setAddress(addr.address);
+    setAddressLabel(addr.label || 'Home');
+    setAreaName(addr.area_name || '');
+    setPincode(addr.pincode || '');
+    setLandmark(addr.landmark || '');
+  };
+
+  useEffect(() => {
+    if (phone.length !== 10) {
+      setSavedAddresses([]);
+      setSelectedAddressId('new');
+      return;
+    }
+    let cancelled = false;
+    api
+      .getCustomerAddressesByPhone(`+91${phone}`)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.customer?.name && !customerName.trim()) {
+          setCustomerName(res.customer.name);
+        }
+        setSavedAddresses(res.data);
+        if (res.data.length > 0) {
+          const def = res.data.find((a) => a.is_default) ?? res.data[0];
+          applySavedAddress(def);
+        } else {
+          setSelectedAddressId('new');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSavedAddresses([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [phone]);
 
   const handlePhoneChange = (raw: string) => {
     let digits = raw.replace(/\D/g, '');
@@ -53,6 +96,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
         festival_name: orderType === 'commercial' ? businessName : undefined,
         people_count: orderType === 'commercial' ? peopleCount : undefined,
         address,
+        address_label: selectedAddressId === 'new' ? addressLabel.trim() || 'Home' : undefined,
         area_name: areaName,
         pincode,
         landmark,
@@ -190,13 +234,59 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             />
           </div>
 
-          <input
-            className="glass-input"
-            required
-            placeholder="Door No, Street / Venue Address"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-          />
+          {savedAddresses.length > 0 && (
+            <div className="glass-card" style={{ padding: '10px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                <MapPin size={13} color="var(--accent-blue)" />
+                Switch Saved Address ({savedAddresses.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {savedAddresses.map((addr) => {
+                  const active = selectedAddressId === addr.id;
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-glass'}`}
+                      onClick={() => applySavedAddress(addr)}
+                      title={`${addr.address}, ${addr.area_name} (${addr.pincode})`}
+                    >
+                      {addr.label}{addr.is_default ? ' ★' : ''} · {addr.area_name || addr.pincode}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${selectedAddressId === 'new' ? 'btn-indigo' : 'btn-glass'}`}
+                  onClick={() => {
+                    setSelectedAddressId('new');
+                    setAddress('');
+                    setLandmark('');
+                    setAddressLabel('Office');
+                  }}
+                >
+                  <Plus size={12} />
+                  New Address
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="modal-two-one-col">
+            <input
+              className="glass-input"
+              required
+              placeholder="Door No, Street / Venue Address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+            <input
+              className="glass-input"
+              placeholder="Label (Home / Office)"
+              value={addressLabel}
+              onChange={(e) => setAddressLabel(e.target.value)}
+            />
+          </div>
 
           <div className="modal-pair-row">
             <input

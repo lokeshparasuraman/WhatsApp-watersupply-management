@@ -82,6 +82,72 @@ public sealed class BusinessController : ControllerBase
         });
     }
 
+    [HttpGet("customers/{id:long}/addresses")]
+    public async Task<IActionResult> CustomerAddresses(long id)
+    {
+        var cust = await _repo.GetCustomerByIdAsync(id);
+        if (cust is null)
+            return NotFound(new { error = "Customer not found." });
+
+        var addresses = await _repo.GetCustomerAddressesAsync(id);
+        return Ok(new { data = addresses });
+    }
+
+    [HttpGet("customers/by-phone/{phone}/addresses")]
+    public async Task<IActionResult> CustomerAddressesByPhone(string phone)
+    {
+        if (!GeoHelper.TryNormalizeTenDigitPhone(phone, out var normalized))
+            return Ok(new { customer = (object?)null, data = Array.Empty<CustomerAddressRecord>() });
+
+        var (customer, addresses) = await _repo.GetCustomerAddressesByPhoneAsync(normalized);
+        return Ok(new { customer, data = addresses });
+    }
+
+    [HttpPost("customers/{id:long}/addresses")]
+    public async Task<IActionResult> AddCustomerAddress(long id, [FromBody] CustomerAddressRequest? body)
+    {
+        if (body is null || string.IsNullOrWhiteSpace(body.Address))
+            return BadRequest(new { error = "Address is required." });
+
+        var cust = await _repo.GetCustomerByIdAsync(id);
+        if (cust is null)
+            return NotFound(new { error = "Customer not found." });
+
+        var saved = await _repo.UpsertCustomerAddressAsync(id, body);
+        return StatusCode(201, new { address = saved });
+    }
+
+    [HttpPatch("customers/{id:long}/addresses/{addressId:long}")]
+    public async Task<IActionResult> UpdateCustomerAddress(long id, long addressId, [FromBody] CustomerAddressRequest? body)
+    {
+        if (body is null || string.IsNullOrWhiteSpace(body.Address))
+            return BadRequest(new { error = "Address is required." });
+
+        try
+        {
+            var saved = await _repo.UpsertCustomerAddressAsync(id, body, addressId);
+            return Ok(new { address = saved });
+        }
+        catch (InvalidOperationException)
+        {
+            return NotFound(new { error = "Address not found." });
+        }
+    }
+
+    [HttpPost("customers/{id:long}/addresses/{addressId:long}/default")]
+    public async Task<IActionResult> SetDefaultCustomerAddress(long id, long addressId)
+    {
+        var ok = await _repo.SetDefaultCustomerAddressAsync(id, addressId);
+        return ok ? Ok(new { updated = true, addressId }) : NotFound(new { error = "Address not found." });
+    }
+
+    [HttpDelete("customers/{id:long}/addresses/{addressId:long}")]
+    public async Task<IActionResult> DeleteCustomerAddress(long id, long addressId)
+    {
+        var ok = await _repo.DeleteCustomerAddressAsync(id, addressId);
+        return ok ? Ok(new { deleted = true, addressId }) : NotFound(new { error = "Address not found." });
+    }
+
     // --- Subscriptions ---
 
     [HttpGet("subscriptions")]

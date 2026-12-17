@@ -397,6 +397,34 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         cmd.Parameters.AddWithValue("inv", (object?)order.InvoiceNumber ?? DBNull.Value);
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
+
+        if (order.CustomerId is > 0 && !string.IsNullOrWhiteSpace(order.Address))
+        {
+            await using var addrCmd = new NpgsqlCommand("""
+                INSERT INTO customer_addresses (customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at)
+                SELECT @cid,
+                       COALESCE(NULLIF(@addrLabel, ''), CASE WHEN NOT EXISTS (SELECT 1 FROM customer_addresses WHERE customer_id = @cid) THEN 'Home' ELSE 'Saved' END),
+                       @addr, @area, @pin, @land, @lat, @lng,
+                       NOT EXISTS (SELECT 1 FROM customer_addresses WHERE customer_id = @cid),
+                       NOW(), NOW()
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM customer_addresses
+                    WHERE customer_id = @cid
+                      AND LOWER(TRIM(address)) = LOWER(TRIM(@addr))
+                      AND TRIM(pincode) = TRIM(@pin)
+                )
+                """, conn, tx);
+            addrCmd.Parameters.AddWithValue("cid", order.CustomerId.Value);
+            addrCmd.Parameters.AddWithValue("addrLabel", (order.AddressLabel ?? string.Empty).Trim());
+            addrCmd.Parameters.AddWithValue("addr", order.Address.Trim());
+            addrCmd.Parameters.AddWithValue("area", order.AreaName.Trim());
+            addrCmd.Parameters.AddWithValue("pin", order.Pincode.Trim());
+            addrCmd.Parameters.AddWithValue("land", order.Landmark.Trim());
+            addrCmd.Parameters.AddWithValue("lat", (object?)order.Lat ?? DBNull.Value);
+            addrCmd.Parameters.AddWithValue("lng", (object?)order.Lng ?? DBNull.Value);
+            await addrCmd.ExecuteNonQueryAsync();
+        }
+
         await tx.CommitAsync();
         order.Id = id;
         return (id, order.OrderCode);
@@ -1441,6 +1469,242 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         cmd.Parameters.AddWithValue("wa", whatsappNumber);
         await cmd.ExecuteNonQueryAsync();
     }
+
+    public async Task<List<CustomerAddressRecord>> GetCustomerAddressesAsync(long customerId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT id, customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at
+            FROM customer_addresses
+            WHERE customer_id = @cid
+            ORDER BY is_default DESC, id DESC
+            """, conn);
+        cmd.Parameters.AddWithValue("cid", customerId);
+
+        var list = new List<CustomerAddressRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            list.Add(ReadCustomerAddress(reader));
+        return list;
+    }
+
+    public async Task<(CustomerRecord? Customer, List<CustomerAddressRecord> Addresses)> GetCustomerAddressesByPhoneAsync(string whatsappNumber)
+    {
+        var customer = await GetCustomerByWhatsappAsync(whatsappNumber);
+        if (customer is null)
+            return (null, new List<CustomerAddressRecord>());
+
+        var addresses = await GetCustomerAddressesAsync(customer.Id);
+        return (customer, addresses);
+    }
+
+    public async Task<CustomerAddressRecord> UpsertCustomerAddressAsync(long customerId, CustomerAddressRequest input, long? addressId = null)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        var label = string.IsNullOrWhiteSpace(input.Label) ? "Home" : input.Label.Trim();
+        var address = (input.Address ?? string.Empty).Trim();
+        var areaName = (input.AreaName ?? string.Empty).Trim();
+        var pincode = (input.Pincode ?? string.Empty).Trim();
+        var landmark = (input.Landmark ?? string.Empty).Trim();
+
+        long countExisting = 0;
+        await using (var cntCmd = new NpgsqlCommand("SELECT COUNT(*) FROM customer_addresses WHERE customer_id = @cid", conn, tx))
+        {
+            cntCmd.Parameters.AddWithValue("cid", customerId);
+            countExisting = Convert.ToInt64(await cntCmd.ExecuteScalarAsync() ?? 0);
+        }
+
+        var isDefault = input.IsDefault ?? (countExisting == 0);
+        if (isDefault)
+        {
+            await using var clearCmd = new NpgsqlCommand("UPDATE customer_addresses SET is_default = FALSE WHERE customer_id = @cid", conn, tx);
+            clearCmd.Parameters.AddWithValue("cid", customerId);
+            await clearCmd.ExecuteNonQueryAsync();
+        }
+
+        CustomerAddressRecord saved;
+        if (addressId.HasValue)
+        {
+            await using var updCmd = new NpgsqlCommand("""
+                UPDATE customer_addresses
+                SET label = @label,
+                    address = @addr,
+                    area_name = @area,
+                    pincode = @pin,
+                    landmark = @land,
+                    lat = COALESCE(@lat, lat),
+                    lng = COALESCE(@lng, lng),
+                    is_default = CASE WHEN @isDefault THEN TRUE ELSE is_default END,
+                    updated_at = NOW()
+                WHERE id = @id AND customer_id = @cid
+                RETURNING id, customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at
+                """, conn, tx);
+            updCmd.Parameters.AddWithValue("id", addressId.Value);
+            updCmd.Parameters.AddWithValue("cid", customerId);
+            updCmd.Parameters.AddWithValue("label", label);
+            updCmd.Parameters.AddWithValue("addr", address);
+            updCmd.Parameters.AddWithValue("area", areaName);
+            updCmd.Parameters.AddWithValue("pin", pincode);
+            updCmd.Parameters.AddWithValue("land", landmark);
+            updCmd.Parameters.AddWithValue("lat", (object?)input.Lat ?? DBNull.Value);
+            updCmd.Parameters.AddWithValue("lng", (object?)input.Lng ?? DBNull.Value);
+            updCmd.Parameters.AddWithValue("isDefault", isDefault);
+            await using var r = await updCmd.ExecuteReaderAsync();
+            if (!await r.ReadAsync())
+                throw new InvalidOperationException("Address not found.");
+            saved = ReadCustomerAddress(r);
+        }
+        else
+        {
+            await using var insCmd = new NpgsqlCommand("""
+                INSERT INTO customer_addresses (customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at)
+                VALUES (@cid, @label, @addr, @area, @pin, @land, @lat, @lng, @isDefault, NOW(), NOW())
+                RETURNING id, customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at
+                """, conn, tx);
+            insCmd.Parameters.AddWithValue("cid", customerId);
+            insCmd.Parameters.AddWithValue("label", label);
+            insCmd.Parameters.AddWithValue("addr", address);
+            insCmd.Parameters.AddWithValue("area", areaName);
+            insCmd.Parameters.AddWithValue("pin", pincode);
+            insCmd.Parameters.AddWithValue("land", landmark);
+            insCmd.Parameters.AddWithValue("lat", (object?)input.Lat ?? DBNull.Value);
+            insCmd.Parameters.AddWithValue("lng", (object?)input.Lng ?? DBNull.Value);
+            insCmd.Parameters.AddWithValue("isDefault", isDefault);
+            await using var r = await insCmd.ExecuteReaderAsync();
+            await r.ReadAsync();
+            saved = ReadCustomerAddress(r);
+        }
+
+        if (saved.IsDefault)
+        {
+            await SyncCustomerPrimaryAddressAsync(conn, tx, customerId, saved);
+        }
+
+        await tx.CommitAsync();
+        return saved;
+    }
+
+    public async Task<bool> SetDefaultCustomerAddressAsync(long customerId, long addressId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var clearCmd = new NpgsqlCommand("UPDATE customer_addresses SET is_default = FALSE WHERE customer_id = @cid", conn, tx))
+        {
+            clearCmd.Parameters.AddWithValue("cid", customerId);
+            await clearCmd.ExecuteNonQueryAsync();
+        }
+
+        CustomerAddressRecord? target = null;
+        await using (var setCmd = new NpgsqlCommand("""
+            UPDATE customer_addresses
+            SET is_default = TRUE, updated_at = NOW()
+            WHERE id = @id AND customer_id = @cid
+            RETURNING id, customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at
+            """, conn, tx))
+        {
+            setCmd.Parameters.AddWithValue("id", addressId);
+            setCmd.Parameters.AddWithValue("cid", customerId);
+            await using var r = await setCmd.ExecuteReaderAsync();
+            if (await r.ReadAsync())
+                target = ReadCustomerAddress(r);
+        }
+
+        if (target is null)
+        {
+            await tx.RollbackAsync();
+            return false;
+        }
+
+        await SyncCustomerPrimaryAddressAsync(conn, tx, customerId, target);
+        await tx.CommitAsync();
+        return true;
+    }
+
+    public async Task<bool> DeleteCustomerAddressAsync(long customerId, long addressId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        bool wasDefault = false;
+        await using (var delCmd = new NpgsqlCommand("DELETE FROM customer_addresses WHERE id = @id AND customer_id = @cid RETURNING is_default", conn, tx))
+        {
+            delCmd.Parameters.AddWithValue("id", addressId);
+            delCmd.Parameters.AddWithValue("cid", customerId);
+            var res = await delCmd.ExecuteScalarAsync();
+            if (res is null)
+            {
+                await tx.RollbackAsync();
+                return false;
+            }
+            wasDefault = Convert.ToBoolean(res);
+        }
+
+        if (wasDefault)
+        {
+            CustomerAddressRecord? nextDefault = null;
+            await using (var promoteCmd = new NpgsqlCommand("""
+                UPDATE customer_addresses
+                SET is_default = TRUE, updated_at = NOW()
+                WHERE id = (
+                    SELECT id FROM customer_addresses WHERE customer_id = @cid ORDER BY id DESC LIMIT 1
+                )
+                RETURNING id, customer_id, label, address, area_name, pincode, landmark, lat, lng, is_default, created_at, updated_at
+                """, conn, tx))
+            {
+                promoteCmd.Parameters.AddWithValue("cid", customerId);
+                await using var r = await promoteCmd.ExecuteReaderAsync();
+                if (await r.ReadAsync())
+                    nextDefault = ReadCustomerAddress(r);
+            }
+
+            if (nextDefault is not null)
+                await SyncCustomerPrimaryAddressAsync(conn, tx, customerId, nextDefault);
+        }
+
+        await tx.CommitAsync();
+        return true;
+    }
+
+    private static async Task SyncCustomerPrimaryAddressAsync(NpgsqlConnection conn, NpgsqlTransaction tx, long customerId, CustomerAddressRecord addr)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE customers
+            SET address = @addr,
+                area_name = @area,
+                pincode = @pin,
+                landmark = @land,
+                lat = COALESCE(@lat, lat),
+                lng = COALESCE(@lng, lng)
+            WHERE id = @cid
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("cid", customerId);
+        cmd.Parameters.AddWithValue("addr", addr.Address);
+        cmd.Parameters.AddWithValue("area", addr.AreaName);
+        cmd.Parameters.AddWithValue("pin", addr.Pincode);
+        cmd.Parameters.AddWithValue("land", addr.Landmark);
+        cmd.Parameters.AddWithValue("lat", (object?)addr.Lat ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("lng", (object?)addr.Lng ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static CustomerAddressRecord ReadCustomerAddress(NpgsqlDataReader r) => new()
+    {
+        Id = r.GetInt64(0),
+        CustomerId = r.GetInt64(1),
+        Label = r.GetString(2),
+        Address = r.GetString(3),
+        AreaName = r.GetString(4),
+        Pincode = r.GetString(5),
+        Landmark = r.GetString(6),
+        Lat = r.IsDBNull(7) ? null : r.GetDouble(7),
+        Lng = r.IsDBNull(8) ? null : r.GetDouble(8),
+        IsDefault = r.GetBoolean(9),
+        CreatedAt = r.GetFieldValue<DateTimeOffset>(10).ToUniversalTime().ToString("O"),
+        UpdatedAt = r.GetFieldValue<DateTimeOffset>(11).ToUniversalTime().ToString("O"),
+    };
 
     // --- Subscriptions ---
 

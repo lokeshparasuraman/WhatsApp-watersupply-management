@@ -141,6 +141,7 @@ public sealed class OrdersController : ControllerBase
             TotalAmount = totalAmount,
             PaymentMode = paymentMode,
             PaymentStatus = paymentStatus,
+            AddressLabel = body.AddressLabel,
         };
 
         var (id, orderCode) = await _repo.CreateOrderAsync(record);
