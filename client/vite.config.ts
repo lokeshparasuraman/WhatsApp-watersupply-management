@@ -1,7 +1,21 @@
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const logger = createLogger();
+const originalError = logger.error.bind(logger);
+logger.error = (msg, options) => {
+  if (
+    typeof msg === 'string' &&
+    (msg.includes('ws proxy error') || msg.includes('ws proxy socket error')) &&
+    (msg.includes('ECONNRESET') || msg.includes('EPIPE') || msg.includes('ECONNABORTED') || msg.includes('ECANCELED'))
+  ) {
+    return;
+  }
+  originalError(msg, options);
+};
+
 export default defineConfig({
+  customLogger: logger,
   plugins: [react()],
   build: {
     target: 'es2020',

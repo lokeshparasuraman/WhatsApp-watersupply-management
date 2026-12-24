@@ -260,6 +260,15 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
   useScrollLock(bagOpen || zoneModalOpen || mobileNavOpen || subModalFreq !== null);
 
   useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
     setAreaName(selectedZone.area);
     setPincode(selectedZone.pincode);
     try {
@@ -307,10 +316,19 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
   };
 
   const scrollToSection = (id: string) => {
+    const wasMenuOpen = mobileNavOpen;
     setMobileNavOpen(false);
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const performScroll = () => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    if (wasMenuOpen) {
+      // Wait for body scroll lock to release before scrolling smoothly to section
+      window.setTimeout(performScroll, 80);
+    } else {
+      performScroll();
     }
   };
 
@@ -604,7 +622,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           </div>
 
           <div className="apple-fs-viewport">
-            <div className="apple-fs-track">
+            <div className="apple-fs-track single">
               <div className="apple-fs-pane">
                 {[
                   { label: 'Products', id: 'lineup' },
