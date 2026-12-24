@@ -2615,3 +2615,114 @@ a:focus-visible,
     background: #1d1d1f;
   }
 }
+
+/* ============================================================================
+   Upgraded Owner & Delivery Responsive Utilities (All Screen Sizes)
+   ============================================================================ */
+
+.kpi-card-interactive {
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.kpi-card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.kpi-card-interactive[data-active='true'] {
+  border-color: var(--accent-blue);
+  box-shadow: 0 8px 24px rgba(0, 113, 227, 0.16);
+}
+
+[data-theme='dark'] .kpi-card-interactive[data-active='true'] {
+  border-color: #2997ff;
+  box-shadow: 0 8px 24px rgba(10, 132, 255, 0.24);
+}
+
+.auto-assign-strip {
+  padding: 12px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auto-assign-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.delivery-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.responsive-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.status-pill-select {
+  cursor: pointer;
+  padding-right: 10px;
+  border: none;
+  outline: none;
+  font-weight: 600;
+}
+
+[data-theme='dark'] .status-pill-select option {
+  background: #1d1d1f;
+  color: #f5f5f7;
+}
+
+/* Smooth scaling on Tablets & Laptops (901px–1200px) */
+@media (max-width: 1200px) and (min-width: 901px) {
+  .page-container {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .glass-table th,
+  .glass-table td {
+    padding: 11px 10px;
+    font-size: 13px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Clean Mobile Action Layout */
+@media (max-width: 680px) {
+  .auto-assign-strip {
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .auto-assign-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .delivery-quick-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .delivery-quick-actions > :only-child {
+    grid-column: 1 / -1;
+  }
+  .delivery-quick-actions .btn {
+    width: 100%;
+  }
+}

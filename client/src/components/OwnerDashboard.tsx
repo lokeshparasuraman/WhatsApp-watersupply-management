@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Home,
   MapPin,
   Package,
@@ -19,7 +20,6 @@ import {
   Trash2,
   UserPlus,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
@@ -50,6 +50,19 @@ const STATUS_FLOW: OrderStatus[] = [
   'cancelled',
 ];
 
+const CANCEL_REASONS = [
+  'Customer requested cancellation',
+  'Out of stock for selected slot',
+  'Duplicate order',
+  'Invalid or unreachable address',
+  'Payment not received',
+];
+
+function formatCsvCell(value: unknown): string {
+  const s = String(value ?? '').replace(/"/g, '""');
+  return `"${s}"`;
+}
+
 export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpenClusterDispatch }: OwnerDashboardProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [agents, setAgents] = useState<DeliveryAgent[]>([]);
@@ -71,11 +84,15 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   const [bulkBusy, setBulkBusy] = useState(false);
   const [assignModalOrder, setAssignModalOrder] = useState<Order | null>(null);
   const [editModalOrder, setEditModalOrder] = useState<Order | null>(null);
+  const [cancelModalOrder, setCancelModalOrder] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>(CANCEL_REASONS[0]);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [staffOrderOpen, setStaffOrderOpen] = useState(false);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
-  useScrollLock(deleteAllOpen);
   const [deleteAllScope, setDeleteAllScope] = useState<'all' | 'cancelled'>('all');
   const [deleteAllBusy, setDeleteAllBusy] = useState(false);
+
+  useScrollLock(deleteAllOpen || cancelModalOrder !== null);
 
   const activeSegment: OwnerSegment = activeOnly
     ? 'active'
@@ -106,7 +123,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     }
   }, [initialSubTab]);
 
-  // Debounce search for lakh-scale smoothness
   useEffect(() => {
     const t = setTimeout(() => {
       setSearchQuery(searchInput);
@@ -146,8 +162,12 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   }, [page, sortBy, sortDir, statusFilter, typeFilter, unassignedOnly, activeOnly, searchQuery, onNotify, onStatsUpdated]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
+
+  useRealtimeEvent('OrderChanged', () => {
+    void loadData();
+  });
 
   const handleAssignOrder = async (method: AssignmentMethod, agentId?: number) => {
     if (!assignModalOrder) return;
@@ -183,20 +203,25 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     }
   };
 
-  const handleCancelOrder = async (order: Order) => {
+  const handleConfirmCancelOrder = async () => {
+    if (!cancelModalOrder) return;
+    setCancelBusy(true);
     try {
-      await api.cancelOrder(order.id, 'Cancelled by Owner');
-      onNotify(`${order.order_code} cancelled — WhatsApp cancellation sent to customer!`);
+      await api.cancelOrder(cancelModalOrder.id, cancelReason);
+      onNotify(`${cancelModalOrder.order_code} cancelled — WhatsApp update sent.`);
+      setCancelModalOrder(null);
       await loadData();
     } catch (err) {
       onNotify((err as Error).message);
+    } finally {
+      setCancelBusy(false);
     }
   };
 
   const handleDeleteOrder = async (order: Order) => {
     try {
       await api.deleteOrder(order.id);
-      onNotify(`Order ${order.order_code} permanently deleted.`);
+      onNotify(`Order ${order.order_code} deleted.`);
       await loadData();
     } catch (err) {
       onNotify((err as Error).message);
@@ -216,9 +241,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
       onNotify(
         res.deletedCount === 0
           ? 'Nothing to delete.'
-          : `Permanently deleted ${res.deletedCount.toLocaleString('en-IN')} ${
-              deleteAllScope === 'cancelled' ? 'cancelled ' : ''
-            }order(s).`
+          : `Deleted ${res.deletedCount.toLocaleString('en-IN')} ${deleteAllScope === 'cancelled' ? 'cancelled ' : ''}order(s).`
       );
       setDeleteAllOpen(false);
       setPage(1);
@@ -230,43 +253,95 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     }
   };
 
-  useRealtimeEvent('OrderChanged', () => {
-    void loadData();
-  });
+  const handleExportCsv = () => {
+    if (orders.length === 0) {
+      onNotify('No orders on this view to export.');
+      return;
+    }
+    const headers = [
+      'Order Code',
+      'Type',
+      'Customer',
+      'Phone',
+      'Product',
+      'Qty',
+      'Amount (INR)',
+      'Payment Mode',
+      'Payment Status',
+      'Area',
+      'Pincode',
+      'Address',
+      'Delivery Date',
+      'Time Slot',
+      'Status',
+      'Driver',
+      'Empty Cans Returned',
+    ];
+    const rows = orders.map((o) => [
+      o.order_code,
+      o.order_type,
+      o.customer_name,
+      o.contact_phone,
+      o.can_size,
+      o.can_count,
+      o.total_amount,
+      o.payment_mode,
+      o.payment_status,
+      o.area_name,
+      o.pincode,
+      o.address,
+      o.preferred_date,
+      o.preferred_time,
+      STATUS_LABELS[o.status],
+      o.agent_name || 'Unassigned',
+      o.empty_cans_returned,
+    ]);
+    const csv = [headers.map(formatCsvCell).join(','), ...rows.map((r) => r.map(formatCsvCell).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `waters-orders-${activeSegment}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onNotify(`Exported ${orders.length} orders to CSV.`);
+  };
 
   return (
     <div>
       <div className="hero-header">
         <div>
-          <h1 className="hero-title">Owner Command Center</h1>
+          <h1 className="hero-title">Orders</h1>
           <p className="hero-subtitle">
-            Manage active Home & Commercial water can orders, edit or cancel orders, group by area/distance, and send live WhatsApp updates.
+            Manage Home & Commercial bookings, assign drivers, edit or cancel orders, and export dispatch sheets.
           </p>
         </div>
 
         <div className="hero-actions-grid">
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setStaffOrderOpen(true)}>
+            <PhoneCall size={14} />
+            + Phone Order
+          </button>
           {onOpenClusterDispatch && (
             <button type="button" className="btn btn-indigo btn-sm" onClick={onOpenClusterDispatch}>
               <Sparkles size={14} />
               Group Dispatch
             </button>
           )}
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setStaffOrderOpen(true)}>
-            <PhoneCall size={14} />
-            + Phone Order
+          <button type="button" className="btn btn-glass btn-sm" onClick={handleExportCsv} title="Export current view as CSV">
+            <Download size={14} />
+            Export CSV
           </button>
-          <span
-            className="pill hero-latency-pill"
-            title="Indexed PostgreSQL query latency"
-            style={{ background: 'rgba(255, 255, 255, 0.72)', color: 'var(--text-secondary)', padding: '8px 14px' }}
-          >
-            <Zap size={14} color="#0071e3" />
-            {meta.queryTimeMs} ms · {meta.total.toLocaleString('en-IN')} orders
-          </span>
+          <button type="button" className="btn btn-glass btn-sm" onClick={loadData}>
+            <RefreshCw size={14} />
+            Refresh
+          </button>
           <button
             type="button"
             className="btn btn-glass btn-sm"
-            style={{ color: '#e11d48' }}
+            style={{ color: 'var(--accent-rose)' }}
             onClick={() => {
               if (!stats || Number(stats.total || 0) === 0) {
                 onNotify('Nothing to delete — there are no orders.');
@@ -277,132 +352,147 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
             }}
           >
             <Trash2 size={14} />
-            Delete All
-          </button>
-          <button type="button" className="btn btn-glass btn-sm" onClick={loadData}>
-            <RefreshCw size={14} />
-            Refresh
+            Clear
           </button>
         </div>
       </div>
 
-      {/* Apple-style Sliding Pill Segment Filter */}
-      <div style={{ marginBottom: 20 }}>
+      {/* Clickable KPI Summary Cards — Tap any card to filter immediately */}
+      {stats && (
+        <div className="kpi-grid">
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'active'}
+            onClick={() => handleSegmentChange('active')}
+          >
+            <span className="kpi-label">
+              Active Now <Package size={15} color="var(--accent-blue)" />
+            </span>
+            <span className="kpi-value" style={{ color: 'var(--accent-blue)' }}>
+              {Number(stats.activeNow || 0).toLocaleString('en-IN')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'unassigned'}
+            onClick={() => handleSegmentChange('unassigned')}
+          >
+            <span className="kpi-label">
+              Unassigned <Clock size={15} color="var(--accent-amber)" />
+            </span>
+            <span className="kpi-value" style={{ color: Number(stats.unassigned) > 0 ? 'var(--accent-amber)' : undefined }}>
+              {Number(stats.unassigned || 0).toLocaleString('en-IN')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'home'}
+            onClick={() => handleSegmentChange('home')}
+          >
+            <span className="kpi-label">
+              Home <Home size={15} color="#0ea5e9" />
+            </span>
+            <span className="kpi-value">{Number(stats.homeOrders || 0).toLocaleString('en-IN')}</span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'commercial'}
+            onClick={() => handleSegmentChange('commercial')}
+          >
+            <span className="kpi-label">
+              Commercial <Building2 size={15} color="var(--accent-indigo)" />
+            </span>
+            <span className="kpi-value">{Number(stats.commercialOrders || 0).toLocaleString('en-IN')}</span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={statusFilter === 'delivered'}
+            onClick={() => {
+              setPage(1);
+              setActiveOnly(false);
+              setUnassignedOnly(false);
+              setTypeFilter('');
+              setStatusFilter('delivered');
+            }}
+          >
+            <span className="kpi-label">
+              Delivered <CheckCircle2 size={15} color="var(--accent-mint)" />
+            </span>
+            <span className="kpi-value" style={{ color: 'var(--accent-mint)' }}>
+              {Number(stats.delivered || 0).toLocaleString('en-IN')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'cancelled'}
+            onClick={() => handleSegmentChange('cancelled')}
+          >
+            <span className="kpi-label">
+              Cancelled <XCircle size={15} color="var(--text-muted)" />
+            </span>
+            <span className="kpi-value" style={{ color: 'var(--text-muted)' }}>
+              {Number(stats.cancelledOrders || 0).toLocaleString('en-IN')}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Segment Filter */}
+      <div style={{ marginBottom: 16 }}>
         <SlidingPillTabs<OwnerSegment>
           ariaLabel="Filter water orders"
           value={activeSegment}
           onChange={handleSegmentChange}
           items={[
-            {
-              id: 'active',
-              label: 'Active Now',
-              badge: stats ? Number(stats.activeNow || 0) : 0,
-            },
+            { id: 'active', label: 'Active Now', badge: stats ? Number(stats.activeNow || 0) : 0 },
             { id: 'all', label: 'All Orders' },
-            { id: 'home', label: 'Home Orders' },
-            { id: 'commercial', label: 'Commercial Orders' },
-            {
-              id: 'cancelled',
-              label: 'Cancelled',
-              badge: stats ? Number(stats.cancelledOrders || 0) : 0,
-            },
-            {
-              id: 'unassigned',
-              label: 'Unassigned',
-              badge: stats ? Number(stats.unassigned || 0) : 0,
-            },
+            { id: 'home', label: 'Home' },
+            { id: 'commercial', label: 'Commercial' },
+            { id: 'unassigned', label: 'Unassigned', badge: stats ? Number(stats.unassigned || 0) : 0 },
+            { id: 'cancelled', label: 'Cancelled', badge: stats ? Number(stats.cancelledOrders || 0) : 0 },
           ]}
         />
       </div>
 
-      {/* KPI Summary Cards */}
-      {stats && (
-        <div className="kpi-grid">
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Active Right Now <Package size={15} color="#0071e3" />
-            </span>
-            <span className="kpi-value" style={{ color: '#0071e3' }}>
-              {Number(stats.activeNow || 0).toLocaleString('en-IN')}
+      {/* Compact Auto-Assign Bar */}
+      {stats && Number(stats.unassigned || 0) > 0 && (
+        <div className="glass-panel auto-assign-strip">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <Sparkles size={16} color="var(--accent-blue)" style={{ flexShrink: 0 }} />
+            <span style={{ fontWeight: 600, fontSize: 13.5 }}>
+              {Number(stats.unassigned).toLocaleString('en-IN')} unassigned order{Number(stats.unassigned) === 1 ? '' : 's'} ready for dispatch
             </span>
           </div>
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Unassigned <Clock size={15} color="#d97706" />
-            </span>
-            <span className="kpi-value" style={{ color: Number(stats.unassigned) > 0 ? '#b45309' : undefined }}>
-              {Number(stats.unassigned || 0).toLocaleString('en-IN')}
-            </span>
-          </div>
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Home Orders <Home size={15} color="#0ea5e9" />
-            </span>
-            <span className="kpi-value">{Number(stats.homeOrders || 0).toLocaleString('en-IN')}</span>
-          </div>
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Commercial Orders <Building2 size={15} color="#9333ea" />
-            </span>
-            <span className="kpi-value">{Number(stats.commercialOrders || 0).toLocaleString('en-IN')}</span>
-          </div>
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Delivered <CheckCircle2 size={15} color="#16a34a" />
-            </span>
-            <span className="kpi-value" style={{ color: '#15803d' }}>
-              {Number(stats.delivered || 0).toLocaleString('en-IN')}
-            </span>
-          </div>
-          <div className="glass-card kpi-card">
-            <span className="kpi-label">
-              Cancelled <XCircle size={15} color="#64748b" />
-            </span>
-            <span className="kpi-value" style={{ color: '#64748b' }}>
-              {Number(stats.cancelledOrders || 0).toLocaleString('en-IN')}
-            </span>
+
+          <div className="auto-assign-controls">
+            <AppleSelect<'distance' | 'pincode' | 'area'>
+              style={{ minWidth: 0, flex: '1 1 160px' }}
+              value={bulkMethod}
+              onChange={(val) => setBulkMethod(val)}
+              ariaLabel="Bulk assignment strategy"
+              options={[
+                { value: 'distance', label: 'Nearest Distance' },
+                { value: 'pincode', label: 'Pincode Match' },
+                { value: 'area', label: 'Area Match' },
+              ]}
+            />
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkAssign} disabled={bulkBusy}>
+              {bulkBusy ? 'Assigning...' : 'Auto-Assign All'}
+            </button>
           </div>
         </div>
       )}
-
-      {/* Smart Bulk Auto-Assign Bar */}
-      <div
-        className="glass-panel"
-        style={{
-          padding: '14px 20px',
-          marginBottom: 16,
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 240px', minWidth: 0 }}>
-          <Sparkles size={18} color="#0071e3" style={{ flexShrink: 0 }} />
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Smart Delivery Auto-Assignment</span>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            Assign all unassigned orders automatically using your preferred rule:
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
-          <AppleSelect<'distance' | 'pincode' | 'area'>
-            style={{ minWidth: 0, maxWidth: '100%', flex: '1 1 170px' }}
-            value={bulkMethod}
-            onChange={(val) => setBulkMethod(val)}
-            ariaLabel="Bulk assignment strategy"
-            options={[
-              { value: 'distance', label: 'By Nearest Distance' },
-              { value: 'pincode', label: 'By Pincode Match' },
-              { value: 'area', label: 'By Area Name Match' },
-            ]}
-          />
-          <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkAssign} disabled={bulkBusy}>
-            {bulkBusy ? 'Assigning...' : 'Auto-Assign Unassigned'}
-          </button>
-        </div>
-      </div>
 
       {/* Search, Filter & Sort Toolbar */}
       <div className="glass-panel toolbar">
@@ -410,7 +500,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           <Search size={15} className="toolbar-search-icon" />
           <input
             className="glass-input"
-            placeholder="Search Order ID (AQ-100001), phone, area, or pincode..."
+            placeholder="Search order ID, phone, customer, area, or pincode..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
@@ -424,9 +514,9 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           }}
           ariaLabel="Sort by"
           options={[
-            { value: 'booked_at', label: 'Sort: Booked Date' },
-            { value: 'order_code', label: 'Sort: Order ID' },
-            { value: 'preferred_date', label: 'Sort: Delivery Date' },
+            { value: 'booked_at', label: 'Booked Date' },
+            { value: 'order_code', label: 'Order ID' },
+            { value: 'preferred_date', label: 'Delivery Date' },
           ]}
         />
 
@@ -436,7 +526,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
         >
           <ArrowDownUp size={14} />
-          {sortDir === 'desc' ? 'Newest / High' : 'Oldest / Low'}
+          {sortDir === 'desc' ? 'Newest' : 'Oldest'}
         </button>
 
         <AppleSelect<string>
@@ -462,24 +552,13 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           ariaLabel="Filter by order type"
           options={[
             { value: '', label: 'All Types' },
-            { value: 'home', label: 'Home Orders' },
-            { value: 'commercial', label: 'Commercial Orders' },
+            { value: 'home', label: 'Home' },
+            { value: 'commercial', label: 'Commercial' },
           ]}
         />
-
-        <button
-          type="button"
-          className={`btn btn-sm ${unassignedOnly ? 'btn-primary' : 'btn-glass'}`}
-          onClick={() => {
-            setUnassignedOnly((v) => !v);
-            setPage(1);
-          }}
-        >
-          Unassigned Only
-        </button>
       </div>
 
-      {/* Orders List — Borderless Liquid Glass Table */}
+      {/* Orders Table / Responsive Card List */}
       <div className="glass-panel table-wrap">
         {loading ? (
           <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>Loading orders...</div>
@@ -490,17 +569,17 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
         ) : (
           <>
             {/* Desktop & Large Tablet View */}
-            <div className="desktop-table-only">
+            <div className="desktop-table-only responsive-table-scroll">
               <table className="glass-table">
                 <thead>
                   <tr>
                     <th>Order</th>
                     <th>Customer</th>
-                    <th>Water Cans</th>
-                    <th>Delivery Location</th>
-                    <th>Preferred Slot</th>
+                    <th>Items & Payment</th>
+                    <th>Location</th>
+                    <th>Slot</th>
                     <th>Status</th>
-                    <th>Delivery Agent</th>
+                    <th>Driver</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -509,63 +588,77 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                     <tr key={order.id}>
                       <td>
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{order.order_code}</div>
-                        <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <div style={{ marginTop: 4 }}>
                           <span className={`pill pill-${order.order_type}`}>
                             {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                           </span>
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                          Booked {new Date(order.booked_at).toLocaleDateString()}
+                          {new Date(order.booked_at).toLocaleDateString()}
                         </div>
                       </td>
 
                       <td>
                         <div style={{ fontWeight: 600 }}>{order.customer_name}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                        <a
+                          href={`tel:${order.contact_phone}`}
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--accent-blue)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            marginTop: 3,
+                            textDecoration: 'none',
+                          }}
+                        >
                           <Phone size={12} />
                           {order.contact_phone}
-                        </div>
+                        </a>
                         {order.festival_name && (
-                          <div style={{ fontSize: 12, color: '#7e22ce', marginTop: 4, fontWeight: 500 }}>
+                          <div style={{ fontSize: 11.5, color: 'var(--accent-indigo)', marginTop: 3, fontWeight: 500 }}>
                             {order.festival_name}
-                            {order.people_count ? ` · ${order.people_count} staff/people` : ''}
+                            {order.people_count ? ` · ${order.people_count} ppl` : ''}
                           </div>
                         )}
                       </td>
 
                       <td>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>
+                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                           {order.can_count} × {order.can_size}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          ₹{order.total_amount || 0} · {(order.payment_mode || 'cod').toUpperCase()} ({order.payment_status || 'pending'})
+                          ₹{order.total_amount || 0} · {(order.payment_mode || 'cod').toUpperCase()} (
+                          <span style={{ color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)', fontWeight: 600 }}>
+                            {order.payment_status === 'paid' ? 'Paid' : 'Pending'}
+                          </span>
+                          )
                         </div>
+                        {order.status === 'delivered' && order.empty_cans_returned > 0 && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            {order.empty_cans_returned} empties returned
+                          </div>
+                        )}
                       </td>
 
-                      <td style={{ maxWidth: 240 }}>
+                      <td style={{ maxWidth: 220 }}>
                         <div style={{ fontWeight: 500, display: 'flex', alignItems: 'flex-start', gap: 5 }}>
-                          <MapPin size={13} style={{ flexShrink: 0, marginTop: 3, color: '#0071e3' }} />
+                          <MapPin size={13} style={{ flexShrink: 0, marginTop: 3, color: 'var(--accent-blue)' }} />
                           <span>
                             {order.area_name} · {order.pincode}
                           </span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{order.address}</div>
-                        {order.landmark && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                            Landmark: {order.landmark}
-                          </div>
-                        )}
                       </td>
 
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ fontWeight: 600 }}>{order.preferred_date}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{order.preferred_time}</div>
                       </td>
 
                       <td>
                         <select
-                          className={`pill pill-${order.status}`}
-                          style={{ cursor: 'pointer', paddingRight: 10 }}
+                          className={`pill pill-${order.status} status-pill-select`}
                           value={order.status}
                           onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                           aria-label={`Update status for ${order.order_code}`}
@@ -582,9 +675,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         {order.agent_name ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span style={{ fontWeight: 600, fontSize: 13.5 }}>{order.agent_name}</span>
-                            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                              via {order.assignment_method || 'manual'}
-                            </span>
                             {order.status !== 'cancelled' && order.status !== 'delivered' && (
                               <button
                                 type="button"
@@ -592,7 +682,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                                 style={{ width: 'fit-content', padding: '4px 10px', fontSize: 12 }}
                                 onClick={() => setAssignModalOrder(order)}
                               >
-                                Reassign
+                                Change
                               </button>
                             )}
                           </div>
@@ -602,8 +692,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                             className="btn btn-primary btn-sm"
                             onClick={() => setAssignModalOrder(order)}
                           >
-                            <UserPlus size={14} />
-                            Assign Agent
+                            <UserPlus size={13} />
+                            Assign
                           </button>
                         ) : (
                           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>—</span>
@@ -611,7 +701,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </td>
 
                       <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
                           <button
                             type="button"
                             className="btn btn-glass btn-sm"
@@ -620,30 +710,30 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                             onClick={() => setEditModalOrder(order)}
                           >
                             <Pencil size={13} />
-                            Edit
                           </button>
                           {order.status !== 'delivered' && order.status !== 'cancelled' && (
                             <button
                               type="button"
                               className="btn btn-glass btn-sm"
-                              style={{ padding: '6px 10px', color: '#d97706' }}
+                              style={{ padding: '6px 10px', color: 'var(--accent-amber)' }}
                               title="Cancel order"
-                              onClick={() => handleCancelOrder(order)}
+                              onClick={() => {
+                                setCancelReason(CANCEL_REASONS[0]);
+                                setCancelModalOrder(order);
+                              }}
                             >
                               <XCircle size={13} />
-                              Cancel
                             </button>
                           )}
                           {order.status === 'cancelled' && (
                             <button
                               type="button"
                               className="btn btn-glass btn-sm"
-                              style={{ padding: '6px 10px', color: '#e11d48' }}
+                              style={{ padding: '6px 10px', color: 'var(--accent-rose)' }}
                               title="Delete cancelled order"
                               onClick={() => handleDeleteOrder(order)}
                             >
                               <Trash2 size={13} />
-                              Delete
                             </button>
                           )}
                         </div>
@@ -654,21 +744,21 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
               </table>
             </div>
 
-            {/* Mobile & Small Tablet Card List (Zero Horizontal Overflow) */}
+            {/* Mobile & Tablet Card List */}
             <div className="mobile-cards-only">
               <div className="mobile-card-list">
                 {orders.map((order) => (
                   <div key={order.id} className="mobile-order-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: 15.5 }}>{order.order_code}</span>
                         <span className={`pill pill-${order.order_type}`} style={{ fontSize: 11, padding: '2px 8px' }}>
                           {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                         </span>
                       </div>
                       <select
-                        className={`pill pill-${order.status}`}
-                        style={{ cursor: 'pointer', fontSize: 11.5, maxWidth: '100%', minWidth: 0 }}
+                        className={`pill pill-${order.status} status-pill-select`}
+                        style={{ fontSize: 11.5 }}
                         value={order.status}
                         onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
                       >
@@ -680,41 +770,44 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </select>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
                       <div style={{ minWidth: 0, flex: '1 1 140px' }}>
                         <div style={{ fontWeight: 600, fontSize: 14.5 }}>{order.customer_name}</div>
-                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
-                          <Phone size={12} style={{ flexShrink: 0 }} />
+                        <a
+                          href={`tel:${order.contact_phone}`}
+                          style={{
+                            fontSize: 13,
+                            color: 'var(--accent-blue)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            marginTop: 2,
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <Phone size={12} />
                           <span>{order.contact_phone}</span>
-                        </div>
+                        </a>
                       </div>
-                      <div style={{ textAlign: 'right', minWidth: 0 }}>
+                      <div style={{ textAlign: 'right' }}>
                         <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                           {order.can_count} × {order.can_size}
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                           ₹{order.total_amount || 0} · {(order.payment_mode || 'cod').toUpperCase()}
                         </div>
                       </div>
                     </div>
 
-                    {order.festival_name && (
-                      <div style={{ fontSize: 12, color: '#7e22ce', fontWeight: 600 }}>
-                        {order.festival_name}
-                        {order.people_count ? ` · ${order.people_count} staff/people` : ''}
-                      </div>
-                    )}
-
-                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start', minWidth: 0 }}>
-                      <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: '#0071e3' }} />
+                    <div style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                      <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent-blue)' }} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <strong>{order.area_name} ({order.pincode})</strong> — {order.address}
-                        {order.landmark ? ` · ${order.landmark}` : ''}
                       </span>
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
-                      <span>Slot: {order.preferred_date} · {order.preferred_time}</span>
+                      <span>{order.preferred_date} · {order.preferred_time}</span>
                       <span>
                         Driver: <strong>{order.agent_name || 'Unassigned'}</strong>
                       </span>
@@ -725,7 +818,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         <button
                           type="button"
                           className={`btn btn-sm ${order.agent_name ? 'btn-soft-blue' : 'btn-primary'}`}
-                          style={{ width: '100%' }}
                           onClick={() => setAssignModalOrder(order)}
                         >
                           <UserPlus size={14} />
@@ -735,7 +827,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       <button
                         type="button"
                         className="btn btn-glass btn-sm"
-                        style={{ width: '100%' }}
                         onClick={() => setEditModalOrder(order)}
                       >
                         <Pencil size={14} />
@@ -745,8 +836,11 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         <button
                           type="button"
                           className="btn btn-glass btn-sm"
-                          style={{ width: '100%', gridColumn: '1 / -1', color: '#d97706' }}
-                          onClick={() => handleCancelOrder(order)}
+                          style={{ gridColumn: '1 / -1', color: 'var(--accent-amber)' }}
+                          onClick={() => {
+                            setCancelReason(CANCEL_REASONS[0]);
+                            setCancelModalOrder(order);
+                          }}
                         >
                           <XCircle size={14} />
                           Cancel Order
@@ -756,7 +850,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         <button
                           type="button"
                           className="btn btn-glass btn-sm"
-                          style={{ width: '100%', color: '#e11d48' }}
+                          style={{ color: 'var(--accent-rose)' }}
                           onClick={() => handleDeleteOrder(order)}
                         >
                           <Trash2 size={14} />
@@ -784,7 +878,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
         >
           <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             Page <strong>{meta.page}</strong> of <strong>{meta.totalPages.toLocaleString('en-IN')}</strong> ·{' '}
-            {meta.total.toLocaleString('en-IN')} total matching orders
+            {meta.total.toLocaleString('en-IN')} orders
           </span>
           <div className="mobile-pagination-btns">
             <button
@@ -824,7 +918,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           onClose={() => setEditModalOrder(null)}
           onSaved={(msg) => {
             onNotify(msg);
-            loadData();
+            void loadData();
           }}
         />
       )}
@@ -834,11 +928,62 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           onClose={() => setStaffOrderOpen(false)}
           onCreated={(msg) => {
             onNotify(msg);
-            loadData();
+            void loadData();
           }}
         />
       )}
 
+      {/* Cancel Order Confirmation Modal */}
+      {cancelModalOrder &&
+        createPortal(
+          <div className="modal-backdrop" onClick={() => !cancelBusy && setCancelModalOrder(null)}>
+            <div className="apple-alert-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400, textAlign: 'left' }}>
+              <h3 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>
+                Cancel {cancelModalOrder.order_code}?
+              </h3>
+              <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Select a reason to notify <strong>{cancelModalOrder.customer_name}</strong> on WhatsApp.
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 }}>
+                {CANCEL_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    className={`btn btn-sm ${cancelReason === reason ? 'btn-primary' : 'btn-glass'}`}
+                    style={{ justifyContent: 'flex-start', width: '100%' }}
+                    onClick={() => setCancelReason(reason)}
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 16 }}>
+                <button
+                  type="button"
+                  className="btn btn-glass"
+                  onClick={() => setCancelModalOrder(null)}
+                  disabled={cancelBusy}
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ background: '#e11d48', color: '#fff' }}
+                  onClick={handleConfirmCancelOrder}
+                  disabled={cancelBusy}
+                >
+                  {cancelBusy ? 'Cancelling...' : 'Confirm Cancel'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Clear / Delete All Confirmation Modal */}
       {deleteAllOpen &&
         createPortal(
           (() => {
@@ -921,7 +1066,6 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         padding: '11px 16px',
                         background: 'linear-gradient(135deg, #e11d48 0%, #f43f5e 100%)',
                         color: '#ffffff',
-                        boxShadow: '0 6px 18px rgba(225, 29, 72, 0.26)',
                       }}
                       disabled={deleteAllBusy || activeCount === 0}
                       onClick={handleConfirmDeleteAll}

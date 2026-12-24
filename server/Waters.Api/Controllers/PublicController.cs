@@ -86,11 +86,23 @@ public sealed class PublicController : ControllerBase
             },
             new
             {
+                id = "2l-case",
+                canSize = "2L Case (9)",
+                title = "2 L Packaged Drinking Water",
+                volumeBadge = "2 L",
+                packBadge = "9 Bottles",
+                category = "cases",
+                isReturnable = false,
+                price = ResolvePrice("2L Case (9)", "2L"),
+                inStock = ResolveAvailability("2L"),
+            },
+            new
+            {
                 id = "1l-case",
                 canSize = "1L Case (12)",
                 title = "1 L Packaged Drinking Water",
                 volumeBadge = "1 L",
-                packBadge = "12 Pack",
+                packBadge = "12 Bottles",
                 category = "cases",
                 isReturnable = false,
                 price = ResolvePrice("1L Case (12)", "1L"),
@@ -102,23 +114,11 @@ public sealed class PublicController : ControllerBase
                 canSize = "500ml Case (24)",
                 title = "500 ml Packaged Drinking Water",
                 volumeBadge = "500 ml",
-                packBadge = "24 Pack",
+                packBadge = "24 Bottles",
                 category = "cases",
                 isReturnable = false,
                 price = ResolvePrice("500ml Case (24)", "500ml"),
                 inStock = ResolveAvailability("500ml"),
-            },
-            new
-            {
-                id = "300ml-case",
-                canSize = "300ml Case (24)",
-                title = "300 ml Packaged Drinking Water",
-                volumeBadge = "300 ml",
-                packBadge = "24 Pack",
-                category = "cases",
-                isReturnable = false,
-                price = ResolvePrice("300ml Case (24)", "300ml"),
-                inStock = ResolveAvailability("300ml"),
             },
         };
 

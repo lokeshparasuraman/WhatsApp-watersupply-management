@@ -7,6 +7,7 @@ public static class PricingHelper
         ["20L Can"] = 45,
         ["10L Can"] = 30,
         ["5L Jar"] = 25,
+        ["2L Case (9)"] = 165,
         ["1L Case (12)"] = 120,
         ["500ml Case (24)"] = 135,
         ["300ml Case (24)"] = 115,

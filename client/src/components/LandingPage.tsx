@@ -31,13 +31,13 @@ import { STATUS_LABELS, type OrderStatus } from '../types';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useTheme } from '../hooks/useTheme';
 import { AppleSelect } from './AppleSelect';
-import { WaterVesselVisual, type VesselVariant } from './WaterVesselVisual';
 
 export interface StoreProduct {
   id: string;
   canSize: string;
-  variant: VesselVariant;
+  image: string;
   title: string;
+  packMeta: string;
   subtitle: string;
   topTag: string;
   volumeBadge: string;
@@ -54,9 +54,10 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '20l-jar',
     canSize: '20L Can',
-    variant: '20l',
+    image: '/products/20l.jpg',
     title: '20 L Packaged Drinking Water',
-    subtitle: 'Sanitized food-grade dispenser jar with tamper-evident neck seal. Built for homes and workplaces.',
+    packMeta: '20 Litre',
+    subtitle: 'Sanitized label-free dispenser jar with tamper-evident royal-blue neck seal.',
     topTag: 'Returnable Jar',
     volumeBadge: '20 L',
     unitCount: '1',
@@ -64,15 +65,16 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'returnable',
     isReturnable: true,
     price: 45,
-    priceUnit: '/ jar',
+    priceUnit: 'Per Jar',
     inStock: true,
   },
   {
     id: '10l-jar',
     canSize: '10L Can',
-    variant: '10l',
+    image: '/products/10l.jpg',
     title: '10 L Packaged Drinking Water',
-    subtitle: 'Balanced mid-capacity jar with integrated top carry handle for effortless kitchen & counter placement.',
+    packMeta: '10 Litre',
+    subtitle: 'Balanced mid-size jar with integrated side-neck carry handle for easy pouring.',
     topTag: 'Handled Jar',
     volumeBadge: '10 L',
     unitCount: '1',
@@ -80,15 +82,16 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'returnable',
     isReturnable: true,
     price: 30,
-    priceUnit: '/ jar',
+    priceUnit: 'Per Jar',
     inStock: true,
   },
   {
     id: '5l-jar',
     canSize: '5L Jar',
-    variant: '5l',
+    image: '/products/5l.jpg',
     title: '5 L Packaged Drinking Water',
-    subtitle: 'Compact contoured vessel with wide loop handle. Ideal for travel, guest rooms, and weekend gatherings.',
+    packMeta: '5 Litre',
+    subtitle: 'Compact contoured vessel with sturdy top carry loop for travel and gatherings.',
     topTag: 'Easy Carry',
     volumeBadge: '5 L',
     unitCount: '1',
@@ -96,15 +99,33 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'carry',
     isReturnable: false,
     price: 25,
-    priceUnit: '/ jar',
+    priceUnit: 'Per Jar',
+    inStock: true,
+  },
+  {
+    id: '2l-case',
+    canSize: '2L Case (9)',
+    image: '/products/2l.jpg',
+    title: '2 L Packaged Drinking Water',
+    packMeta: 'Case of 9 Bottles',
+    subtitle: 'Nine unbranded 2-litre bottles with arched neck carry ring for easy handling.',
+    topTag: 'Case Pack',
+    volumeBadge: '2 L',
+    unitCount: '9',
+    unitLabel: 'Bottles',
+    category: 'cases',
+    isReturnable: false,
+    price: 165,
+    priceUnit: 'Per Case',
     inStock: true,
   },
   {
     id: '1l-case',
     canSize: '1L Case (12)',
-    variant: '1l-case',
+    image: '/products/1l.jpg',
     title: '1 L Packaged Drinking Water',
-    subtitle: 'Twelve crystal-clear unbranded 1-litre bottles sealed for dining tables, boardrooms, and daily carry.',
+    packMeta: 'Case of 12 Bottles',
+    subtitle: 'Twelve crystal-clear unbranded 1-litre bottles sealed for tables and boardrooms.',
     topTag: 'Sealed Case',
     volumeBadge: '1 L',
     unitCount: '12',
@@ -112,15 +133,16 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'cases',
     isReturnable: false,
     price: 120,
-    priceUnit: '/ case',
+    priceUnit: 'Per Case',
     inStock: true,
   },
   {
     id: '500ml-case',
     canSize: '500ml Case (24)',
-    variant: '500ml-case',
+    image: '/products/500ml.jpg',
     title: '500 ml Packaged Drinking Water',
-    subtitle: 'Twenty-four portable 500 ml bottles designed for conferences, clinics, fitness studios, and events.',
+    packMeta: 'Case of 24 Bottles',
+    subtitle: 'Twenty-four compact unbranded bottles for meetings, hospitality, and events.',
     topTag: 'Events Pack',
     volumeBadge: '500 ml',
     unitCount: '24',
@@ -128,23 +150,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'cases',
     isReturnable: false,
     price: 135,
-    priceUnit: '/ case',
-    inStock: true,
-  },
-  {
-    id: '300ml-case',
-    canSize: '300ml Case (24)',
-    variant: '300ml-case',
-    title: '300 ml Packaged Drinking Water',
-    subtitle: 'Twenty-four single-serve 300 ml hospitality bottles with zero-waste portion sizing for guests.',
-    topTag: 'Hospitality',
-    volumeBadge: '300 ml',
-    unitCount: '24',
-    unitLabel: 'Bottles',
-    category: 'cases',
-    isReturnable: false,
-    price: 115,
-    priceUnit: '/ case',
+    priceUnit: 'Per Case',
     inStock: true,
   },
 ];
@@ -706,7 +712,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             </button>
           </div>
 
-          {/* Studio Trio Pedestal (20L · 10L · 5L Unbranded Clear Vessels) */}
+          {/* Studio Trio Pedestal (20L · 10L · 5L Unbranded Blue-Theme Vessels) */}
           <div className="lp-hero-stage">
             <div className="lp-hero-vessels">
               <div
@@ -716,9 +722,11 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[0])}
               >
-                <WaterVesselVisual variant="20l" className="lp-hero-vessel-svg" />
+                <div className="lp-hero-vessel-img-wrap">
+                  <img src={products[0].image} alt={products[0].title} className="lp-hero-vessel-img" loading="eager" />
+                </div>
                 <span className="lp-hero-vessel-cap">20 L Dispenser Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[0].price} · Returnable</span>
+                <span className="lp-hero-vessel-sub">₹{products[0].price}/- · Returnable</span>
               </div>
 
               <div
@@ -728,9 +736,11 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[1])}
               >
-                <WaterVesselVisual variant="10l" className="lp-hero-vessel-svg" />
+                <div className="lp-hero-vessel-img-wrap">
+                  <img src={products[1].image} alt={products[1].title} className="lp-hero-vessel-img" loading="eager" />
+                </div>
                 <span className="lp-hero-vessel-cap">10 L Family Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[1].price} · Built-in Handle</span>
+                <span className="lp-hero-vessel-sub">₹{products[1].price}/- · Built-in Handle</span>
               </div>
 
               <div
@@ -740,9 +750,11 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[2])}
               >
-                <WaterVesselVisual variant="5l" className="lp-hero-vessel-svg" />
+                <div className="lp-hero-vessel-img-wrap">
+                  <img src={products[2].image} alt={products[2].title} className="lp-hero-vessel-img" loading="eager" />
+                </div>
                 <span className="lp-hero-vessel-cap">5 L Carry Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[2].price} · Travel Ready</span>
+                <span className="lp-hero-vessel-sub">₹{products[2].price}/- · Travel Ready</span>
               </div>
             </div>
 
@@ -834,10 +846,16 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     <span className="lp-product-tag-top">{product.topTag}</span>
 
                     <div className="lp-product-art-wrap">
-                      <WaterVesselVisual variant={product.variant} className="lp-product-svg" />
+                      <img
+                        src={product.image}
+                        alt={product.title}
+                        className="lp-product-img"
+                        loading="lazy"
+                        decoding="async"
+                      />
                     </div>
 
-                    {/* Vertical Capacity & Pack Badges (Inspired by Reference Layout) */}
+                    {/* Vertical Capacity & Pack Badges (Blue Theme, Matching Reference Layout) */}
                     <div className="lp-spec-rail" aria-label={`${product.volumeBadge} ${product.unitCount} ${product.unitLabel}`}>
                       <div className="lp-spec-volume-pill">
                         <span className="lp-spec-volume-text">{product.volumeBadge}</span>
@@ -851,11 +869,12 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
 
                   <div className="lp-product-body">
                     <h3 className="lp-product-title">{product.title}</h3>
+                    <div className="lp-product-pack-meta">{product.packMeta}</div>
                     <p className="lp-product-desc">{product.subtitle}</p>
 
                     <div className="lp-product-footer">
                       <div>
-                        <span className="lp-product-price">₹{product.price}</span>
+                        <span className="lp-product-price">₹{product.price}/-</span>
                         <span className="lp-product-price-unit">{product.priceUnit}</span>
                       </div>
 
@@ -1437,7 +1456,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     scrollToSection('lineup');
                   }}
                 >
-                  1 L, 500 ml & 300 ml Cases
+                  2 L, 1 L & 500 ml Cases
                 </button>
               </div>
             </div>

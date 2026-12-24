@@ -1,20 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
+  Banknote,
   Building2,
   CheckCircle2,
   Compass,
   MapPin,
+  MessageCircle,
   Navigation,
   Package,
   Phone,
   RefreshCw,
+  Route,
+  Search,
   Send,
   Truck,
   X,
 } from 'lucide-react';
 import { api } from '../api';
+import { useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type DeliveryAgent, type Order, type OrderStatus } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
 import { useScrollLock } from '../hooks/useScrollLock';
@@ -39,6 +44,14 @@ const NEXT_STEP: Record<OrderStatus, { next: OrderStatus; label: string; btnClas
   cancelled: null,
 };
 
+const FAILURE_REASONS = [
+  'Customer not available at doorstep',
+  'Door locked / no response',
+  'Phone unreachable',
+  'Customer requested reschedule',
+  'Address incorrect or hard to locate',
+];
+
 function getMapLinks(order: Order) {
   const fullAddr = encodeURIComponent(`${order.address}, ${order.area_name}, ${order.pincode}`);
   const hasCoords = order.lat != null && order.lng != null;
@@ -51,7 +64,34 @@ function getMapLinks(order: Order) {
   return { googleMapsUrl, appleMapsUrl };
 }
 
-export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFilterTabChange, onNotify }: DeliveryDashboardProps) {
+function getMultiStopRouteUrl(stops: Order[]): string | null {
+  const active = stops.filter((o) => o.status !== 'delivered' && o.status !== 'failed' && o.status !== 'cancelled');
+  if (active.length === 0) return null;
+  const toPoint = (o: Order) =>
+    o.lat != null && o.lng != null ? `${o.lat},${o.lng}` : `${o.address}, ${o.area_name}, ${o.pincode}`;
+  const destination = encodeURIComponent(toPoint(active[active.length - 1]));
+  const waypoints = active.slice(0, Math.min(8, active.length - 1)).map((o) => encodeURIComponent(toPoint(o)));
+  return waypoints.length > 0
+    ? `https://www.google.com/maps/dir/?api=1&destination=${destination}&waypoints=${waypoints.join('%7C')}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+}
+
+function getWhatsAppUrl(order: Order): string {
+  const digits = order.contact_phone.replace(/\D/g, '');
+  const phone = digits.length === 10 ? `91${digits}` : digits;
+  const msg = encodeURIComponent(
+    `Hello ${order.customer_name}, your Waters delivery (${order.order_code}: ${order.can_count} × ${order.can_size}) is on the way.`
+  );
+  return `https://wa.me/${phone}?text=${msg}`;
+}
+
+export function DeliveryDashboard({
+  lockedAgent,
+  initialSubTab,
+  filterTab,
+  onFilterTabChange,
+  onNotify,
+}: DeliveryDashboardProps) {
   const [agents, setAgents] = useState<DeliveryAgent[]>(lockedAgent ? [lockedAgent] : []);
   const [selectedAgentId, setSelectedAgentId] = useState<number>(lockedAgent?.id ?? 1);
   const [internalTab, setInternalTab] = useState<DeliveryFilterTab>(
@@ -62,19 +102,26 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
       setInternalTab(initialSubTab);
     }
   }, [initialSubTab]);
+
   const activeFilter = filterTab ?? internalTab;
   const setActiveFilter = (next: DeliveryFilterTab) => {
     setInternalTab(next);
     onFilterTabChange?.(next);
   };
+
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [allDates, setAllDates] = useState<boolean>(false);
+  const [searchInput, setSearchInput] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
   const [emptyCansDraft, setEmptyCansDraft] = useState<Record<number, number>>({});
   const [cashDraft, setCashDraft] = useState<Record<number, number>>({});
   const [activeOrderModal, setActiveOrderModal] = useState<Order | null>(null);
+  const [failPanelOrderId, setFailPanelOrderId] = useState<number | null>(null);
+  const [failureReason, setFailureReason] = useState<string>(FAILURE_REASONS[0]);
+
   useScrollLock(activeOrderModal !== null);
 
   const loadAgents = useCallback(async () => {
@@ -87,7 +134,6 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
     try {
       const res = await api.getAgentOrders(selectedAgentId, selectedDate, allDates);
       setOrders(res.data);
-      // Keep open modal synced with latest status
       setActiveOrderModal((prev) => (prev ? res.data.find((o) => o.id === prev.id) ?? null : null));
     } finally {
       setLoading(false);
@@ -99,14 +145,20 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
   }, [lockedAgent]);
 
   useEffect(() => {
-    if (!lockedAgent) loadAgents();
+    if (!lockedAgent) void loadAgents();
   }, [loadAgents, lockedAgent]);
 
   useEffect(() => {
-    loadOrders();
+    void loadOrders();
   }, [loadOrders]);
 
-  const handleStatusUpdate = async (order: Order, status: OrderStatus, failureReason?: string) => {
+  // Real-time sync: newly assigned or updated stops appear instantly on the driver's phone
+  useRealtimeEvent('OrderChanged', () => {
+    void loadOrders();
+    if (!lockedAgent) void loadAgents();
+  });
+
+  const handleStatusUpdate = async (order: Order, status: OrderStatus, reason?: string) => {
     setUpdatingId(order.id);
     try {
       const extra =
@@ -117,14 +169,15 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                 order.payment_status === 'paid' ? 0 : (cashDraft[order.id] ?? order.total_amount),
             }
           : status === 'failed'
-            ? { failureReason: failureReason || 'Customer not available at doorstep' }
+            ? { failureReason: reason || FAILURE_REASONS[0] }
             : undefined;
 
       await api.updateOrderStatus(order.id, status, extra);
+      setFailPanelOrderId(null);
       onNotify(
         status === 'delivered'
-          ? `${order.order_code} Delivered! Can ledger updated & WhatsApp Invoice sent to ${order.contact_phone}.`
-          : `${order.order_code} updated to "${STATUS_LABELS[status]}" — WhatsApp update sent!`
+          ? `${order.order_code} Delivered! Can ledger updated & invoice sent.`
+          : `${order.order_code} marked "${STATUS_LABELS[status]}"`
       );
       await loadOrders();
       if (!lockedAgent) await loadAgents();
@@ -135,24 +188,80 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
     }
   };
 
+  const handleStartShiftBatch = async () => {
+    const waiting = orders.filter((o) => o.status === 'order_made');
+    if (waiting.length === 0) return;
+    setBatchBusy(true);
+    try {
+      for (const o of waiting) {
+        await api.updateOrderStatus(o.id, 'picked');
+      }
+      onNotify(`Marked ${waiting.length} stop${waiting.length === 1 ? '' : 's'} as Picked Up.`);
+      await loadOrders();
+      if (!lockedAgent) await loadAgents();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   const currentAgent = lockedAgent ?? agents.find((a) => a.id === selectedAgentId);
-  const pendingCount = orders.filter((o) => o.status !== 'delivered' && o.status !== 'failed').length;
-  const deliveredCount = orders.filter((o) => o.status === 'delivered').length;
-  const visibleOrders = orders.filter((o) => {
-    if (activeFilter === 'pending') return o.status !== 'delivered' && o.status !== 'failed';
-    if (activeFilter === 'delivered') return o.status === 'delivered';
-    return true;
-  });
+
+  const shiftStats = useMemo(() => {
+    let pending = 0;
+    let delivered = 0;
+    let cansToDeliver = 0;
+    let codToCollect = 0;
+    let cashCollected = 0;
+    let emptiesCollected = 0;
+    let awaitingPickup = 0;
+
+    for (const o of orders) {
+      if (o.status === 'cancelled') continue;
+      if (o.status === 'delivered') {
+        delivered++;
+        cashCollected += Number(o.cash_collected || 0);
+        emptiesCollected += Number(o.empty_cans_returned || 0);
+      } else if (o.status !== 'failed') {
+        pending++;
+        cansToDeliver += Number(o.can_count || 0);
+        if (o.payment_status !== 'paid') codToCollect += Number(o.total_amount || 0);
+        if (o.status === 'order_made') awaitingPickup++;
+      }
+    }
+
+    return { pending, delivered, cansToDeliver, codToCollect, cashCollected, emptiesCollected, awaitingPickup };
+  }, [orders]);
+
+  const multiStopRouteUrl = useMemo(() => getMultiStopRouteUrl(orders), [orders]);
+
+  const visibleOrders = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (activeFilter === 'pending' && (o.status === 'delivered' || o.status === 'failed' || o.status === 'cancelled')) {
+        return false;
+      }
+      if (activeFilter === 'delivered' && o.status !== 'delivered') {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        o.order_code.toLowerCase().includes(q) ||
+        o.customer_name.toLowerCase().includes(q) ||
+        o.area_name.toLowerCase().includes(q) ||
+        o.contact_phone.includes(q)
+      );
+    });
+  }, [orders, activeFilter, searchInput]);
 
   return (
     <div>
       <div className="hero-header">
         <div>
-          <h1 className="hero-title">
-            {lockedAgent ? `Hello, ${lockedAgent.name}` : 'Delivery Partner Hub'}
-          </h1>
+          <h1 className="hero-title">{lockedAgent ? `Hello, ${lockedAgent.name}` : 'Delivery'}</h1>
           <p className="hero-subtitle">
-            Tap any assigned order to open Apple Maps or Google Maps, record empty cans & cash, and send instant WhatsApp delivery updates.
+            View assigned stops, launch turn-by-turn maps, collect COD & empty cans, and update customers live.
           </p>
         </div>
 
@@ -170,7 +279,7 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
             className={`btn btn-sm ${allDates ? 'btn-primary' : 'btn-glass'}`}
             onClick={() => setAllDates((v) => !v)}
           >
-            {allDates ? 'All Dates' : 'All Dates'}
+            {allDates ? 'Showing All Dates' : 'All Dates'}
           </button>
           <button type="button" className="btn btn-glass btn-sm" onClick={loadOrders} aria-label="Refresh deliveries">
             <RefreshCw size={14} />
@@ -179,10 +288,10 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
         </div>
       </div>
 
-      {/* Delivery Agent Switcher (only visible inside Owner view, never in /delivery) */}
+      {/* Delivery Agent Switcher (Owner view only) */}
       {!lockedAgent && (
-        <div className="glass-panel" style={{ padding: 14, marginBottom: 20, overflow: 'hidden', maxWidth: '100%', minWidth: 0 }}>
-          <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4, maxWidth: '100%' }}>
+        <div className="glass-panel" style={{ padding: 12, marginBottom: 18, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
             {agents.map((agent) => {
               const active = agent.id === selectedAgentId;
               return (
@@ -192,20 +301,20 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                   onClick={() => setSelectedAgentId(agent.id)}
                   className="glass-card"
                   style={{
-                    minWidth: 205,
-                    padding: '12px 16px',
+                    minWidth: 195,
+                    padding: '12px 15px',
                     textAlign: 'left',
                     flexShrink: 0,
                     background: active ? 'linear-gradient(135deg, #0071e3 0%, #0ea5e9 100%)' : undefined,
                     color: active ? '#fff' : 'var(--text-primary)',
                   }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: 14.5 }}>{agent.name}</div>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{agent.name}</div>
                   <div style={{ fontSize: 12, opacity: active ? 0.9 : 0.7, marginTop: 2 }}>{agent.vehicle_info}</div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: 11.5, fontWeight: 600 }}>
                     <span>{agent.pending_today} pending</span>
                     <span>·</span>
-                    <span>{agent.delivered_today} delivered</span>
+                    <span>{agent.delivered_today} done</span>
                   </div>
                 </button>
               );
@@ -214,65 +323,126 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
         </div>
       )}
 
-      {/* Delivery Partner Details Card */}
-      {currentAgent && (
-        <div
-          className="glass-panel"
-          style={{
-            padding: '16px 20px',
-            marginBottom: 18,
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 220px', minWidth: 0 }}>
-            <div
-              style={{
-                width: 42,
-                height: 42,
-                flexShrink: 0,
-                borderRadius: 14,
-                background: 'linear-gradient(135deg, #0071e3 0%, #38bdf8 100%)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Truck size={20} />
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 15.5, overflowWrap: 'anywhere' }}>
-                {currentAgent.name} · {currentAgent.vehicle_info}
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2, overflowWrap: 'anywhere' }}>
-                {currentAgent.phone} · Zones: {currentAgent.areas.join(', ')} ({currentAgent.pincodes.join(', ')})
-              </div>
-            </div>
-          </div>
+      {/* Driver Shift Summary Strip */}
+      <div className="kpi-grid">
+        <div className="glass-card kpi-card">
+          <span className="kpi-label">
+            Pending Stops <Truck size={15} color="var(--accent-blue)" />
+          </span>
+          <span className="kpi-value" style={{ color: 'var(--accent-blue)' }}>
+            {shiftStats.pending}
+          </span>
+        </div>
+        <div className="glass-card kpi-card">
+          <span className="kpi-label">
+            Cans to Carry <Package size={15} color="var(--accent-indigo)" />
+          </span>
+          <span className="kpi-value">{shiftStats.cansToDeliver}</span>
+        </div>
+        <div className="glass-card kpi-card">
+          <span className="kpi-label">
+            COD to Collect <Banknote size={15} color="var(--accent-amber)" />
+          </span>
+          <span className="kpi-value" style={{ color: shiftStats.codToCollect > 0 ? 'var(--accent-amber)' : undefined }}>
+            ₹{shiftStats.codToCollect.toLocaleString('en-IN')}
+          </span>
+        </div>
+        <div className="glass-card kpi-card">
+          <span className="kpi-label">
+            Cash Collected <CheckCircle2 size={15} color="var(--accent-mint)" />
+          </span>
+          <span className="kpi-value" style={{ color: 'var(--accent-mint)' }}>
+            ₹{shiftStats.cashCollected.toLocaleString('en-IN')}
+          </span>
+        </div>
+        <div className="glass-card kpi-card">
+          <span className="kpi-label">
+            Empties Back <RefreshCw size={15} color="#0ea5e9" />
+          </span>
+          <span className="kpi-value">{shiftStats.emptiesCollected}</span>
+        </div>
+      </div>
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <span className="pill pill-picked">{pendingCount} Pending</span>
-            <span className="pill pill-delivered">{deliveredCount} Delivered</span>
+      {/* Partner Quick Action Bar (Start Shift / Open Multi-Stop Route / Zone Summary) */}
+      <div className="glass-panel auto-assign-strip" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 220px' }}>
+          <div
+            style={{
+              width: 36,
+              height: 36,
+              flexShrink: 0,
+              borderRadius: 11,
+              background: 'linear-gradient(135deg, #0071e3 0%, #38bdf8 100%)',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Truck size={18} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, overflowWrap: 'anywhere' }}>
+              {currentAgent ? `${currentAgent.name} · ${currentAgent.vehicle_info}` : 'Active Route'}
+            </div>
+            {currentAgent && (
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                {currentAgent.areas.join(', ')}
+              </div>
+            )}
           </div>
         </div>
-      )}
 
-      {/* Apple-style Sliding Pill Filter (Pending | All Stops | Delivered) */}
-      <div style={{ marginBottom: 16 }}>
+        <div className="delivery-quick-actions">
+          {shiftStats.awaitingPickup > 0 && (
+            <button
+              type="button"
+              className="btn btn-indigo btn-sm"
+              disabled={batchBusy}
+              onClick={handleStartShiftBatch}
+            >
+              <Package size={14} />
+              {batchBusy ? 'Updating...' : `Mark All Picked (${shiftStats.awaitingPickup})`}
+            </button>
+          )}
+          {multiStopRouteUrl && (
+            <a
+              href={multiStopRouteUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-primary btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <Route size={14} />
+              Open Full Route
+            </a>
+          )}
+        </div>
+      </div>
+
+      {/* Filter Tabs + Search */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <SlidingPillTabs<DeliveryFilterTab>
           ariaLabel="Filter assigned deliveries"
           value={activeFilter}
           onChange={setActiveFilter}
           items={[
-            { id: 'pending', label: 'Pending', badge: pendingCount },
+            { id: 'pending', label: 'Pending', badge: shiftStats.pending },
             { id: 'all', label: 'All Stops' },
-            { id: 'delivered', label: 'Delivered', badge: deliveredCount },
+            { id: 'delivered', label: 'Delivered', badge: shiftStats.delivered },
           ]}
         />
+
+        <div className="toolbar-search" style={{ minWidth: 220, flex: '1 1 240px', maxWidth: 340 }}>
+          <Search size={15} className="toolbar-search-icon" />
+          <input
+            className="glass-input"
+            style={{ width: '100%' }}
+            placeholder="Search stop, customer, area..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+        </div>
       </div>
 
       {loading ? (
@@ -282,39 +452,47 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
       ) : visibleOrders.length === 0 ? (
         <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
           <Package size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-          <div>No {activeFilter === 'all' ? '' : activeFilter} orders for {currentAgent?.name} on this date.</div>
+          <div>No matching {activeFilter === 'all' ? '' : activeFilter} stops found.</div>
         </div>
       ) : (
         <div className="delivery-grid">
           {visibleOrders.map((order) => {
             const isDelivered = order.status === 'delivered';
             const isFailed = order.status === 'failed';
+            const { googleMapsUrl } = getMapLinks(order);
+
             return (
               <div
                 key={order.id}
                 role="button"
                 tabIndex={0}
-                onClick={() => setActiveOrderModal(order)}
+                onClick={() => {
+                  setFailPanelOrderId(null);
+                  setActiveOrderModal(order);
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setActiveOrderModal(order);
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    setFailPanelOrderId(null);
+                    setActiveOrderModal(order);
+                  }
                 }}
                 className="glass-panel"
                 style={{
-                  padding: 20,
+                  padding: 18,
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
                   gap: 12,
-                  opacity: isDelivered ? 0.8 : 1,
+                  opacity: isDelivered ? 0.85 : 1,
                 }}
               >
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       {order.route_sequence && (
                         <span className="pill pill-in_transit" style={{ padding: '3px 9px' }}>
-                          Stop #{order.route_sequence}
+                          #{order.route_sequence}
                         </span>
                       )}
                       <span style={{ fontWeight: 700, fontSize: 16 }}>{order.order_code}</span>
@@ -322,38 +500,38 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                     <span className={`pill pill-${order.status}`}>{STATUS_LABELS[order.status]}</span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                    <span style={{ fontWeight: 600, fontSize: 15, minWidth: 0, overflowWrap: 'anywhere' }}>{order.customer_name}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, fontSize: 15, overflowWrap: 'anywhere' }}>{order.customer_name}</span>
                     <span className={`pill pill-${order.order_type}`} style={{ fontSize: 11, padding: '2px 8px' }}>
                       {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                     </span>
                   </div>
 
-                  <div
-                    className="glass-card"
-                    style={{ padding: '12px 14px', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}
-                  >
+                  <div className="glass-card" style={{ padding: '12px 14px', marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontWeight: 700, fontSize: 15, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                        <Package size={15} color="#0071e3" style={{ flexShrink: 0 }} />
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Package size={15} color="var(--accent-blue)" />
                         <span>{order.can_count} × {order.can_size}</span>
                       </span>
-                      <span style={{ fontSize: 13, color: order.payment_status === 'paid' ? '#15803d' : '#b45309' }}>
-                        ₹{order.total_amount || 0} · {order.payment_status === 'paid' ? 'PAID' : 'COD'}
+                      <span style={{ fontSize: 13, color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)' }}>
+                        ₹{order.total_amount || 0} · {order.payment_status === 'paid' ? 'PAID' : 'COLLECT COD'}
                       </span>
                     </div>
+
                     {order.festival_name && (
-                      <div style={{ fontSize: 12.5, color: '#7e22ce', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
-                        <Building2 size={13} style={{ flexShrink: 0 }} />
-                        <span style={{ minWidth: 0 }}>{order.festival_name}</span>
+                      <div style={{ fontSize: 12.5, color: 'var(--accent-indigo)', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
+                        <Building2 size={13} />
+                        <span>{order.festival_name}</span>
                       </div>
                     )}
-                    <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start', minWidth: 0 }}>
+
+                    <div style={{ fontSize: 13, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                       <MapPin size={14} color="#0ea5e9" style={{ flexShrink: 0, marginTop: 2 }} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         {order.address}, <strong>{order.area_name}</strong> - {order.pincode}
                       </span>
                     </div>
+
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       Slot: {order.preferred_date} · {order.preferred_time}
                       {order.eta_time ? ` · ETA ${order.eta_time}` : ''}
@@ -361,21 +539,58 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 }}>
-                  <span style={{ fontSize: 12.5, color: '#0071e3', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <Compass size={14} />
-                    Tap to open Maps & update status
-                  </span>
-                  {isDelivered && <CheckCircle2 size={16} color="#16a34a" />}
-                  {isFailed && <AlertCircle size={16} color="#e11d48" />}
+                {/* One-Tap Quick Actions right on the Stop Card */}
+                <div
+                  style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <a
+                    href={`tel:${order.contact_phone}`}
+                    className="btn btn-glass btn-sm"
+                    style={{ textDecoration: 'none', padding: '7px 8px' }}
+                  >
+                    <Phone size={13} />
+                    Call
+                  </a>
+                  <a
+                    href={getWhatsAppUrl(order)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-glass btn-sm"
+                    style={{ textDecoration: 'none', padding: '7px 8px', color: 'var(--accent-mint)' }}
+                  >
+                    <MessageCircle size={13} />
+                    Chat
+                  </a>
+                  <a
+                    href={googleMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-soft-blue btn-sm"
+                    style={{ textDecoration: 'none', padding: '7px 8px' }}
+                  >
+                    <Navigation size={13} />
+                    Maps
+                  </a>
                 </div>
+
+                {isDelivered && (
+                  <div style={{ fontSize: 12, color: 'var(--accent-mint)', fontWeight: 600 }}>
+                    Done · {order.empty_cans_returned} empties back · ₹{order.cash_collected || 0} cash
+                  </div>
+                )}
+                {isFailed && (
+                  <div style={{ fontSize: 12, color: 'var(--accent-rose)', fontWeight: 600 }}>
+                    Missed: {order.failure_reason || 'Unavailable'}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* TAP-TO-OPEN ORDER DETAIL SHEET (APPLE MAPS + GOOGLE MAPS + DELIVERY STATUS CONTROLS) */}
+      {/* TAP-TO-OPEN ORDER DETAIL SHEET */}
       {activeOrderModal &&
         createPortal(
           (() => {
@@ -384,6 +599,7 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
             const step = NEXT_STEP[order.status];
             const isDelivered = order.status === 'delivered';
             const isFailed = order.status === 'failed';
+            const showingFailPicker = failPanelOrderId === order.id;
 
             return (
               <div className="modal-backdrop" onClick={() => setActiveOrderModal(null)}>
@@ -400,7 +616,7 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                         <span className={`pill pill-${order.status}`}>{STATUS_LABELS[order.status]}</span>
                       </div>
                       <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                        {order.customer_name} · {order.order_type === 'commercial' ? 'Commercial Order' : 'Home Order'}
+                        {order.customer_name} · {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                       </p>
                     </div>
                     <button type="button" className="btn btn-glass btn-sm" onClick={() => setActiveOrderModal(null)}>
@@ -408,46 +624,27 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                     </button>
                   </div>
 
-                  {/* Navigation Action Row */}
-                  <div className="modal-two-col" style={{ marginBottom: 14 }}>
-                    <a
-                      href={appleMapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-primary"
-                      style={{ textDecoration: 'none', width: '100%' }}
-                    >
+                  {/* Maps Row */}
+                  <div className="modal-two-col" style={{ marginBottom: 12 }}>
+                    <a href={appleMapsUrl} target="_blank" rel="noreferrer" className="btn btn-primary" style={{ textDecoration: 'none' }}>
                       <Compass size={15} />
-                      Open in Apple Maps
+                      Apple Maps
                     </a>
-                    <a
-                      href={googleMapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-mint"
-                      style={{ textDecoration: 'none', width: '100%' }}
-                    >
+                    <a href={googleMapsUrl} target="_blank" rel="noreferrer" className="btn btn-mint" style={{ textDecoration: 'none' }}>
                       <Navigation size={15} />
-                      Open in Google Maps
+                      Google Maps
                     </a>
                   </div>
 
-                  <div className="glass-card" style={{ padding: 16, marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="glass-card" style={{ padding: 15, marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                       <span style={{ fontWeight: 700, fontSize: 16 }}>
                         {order.can_count} × {order.can_size}
                       </span>
-                      <span style={{ fontWeight: 700, fontSize: 13.5, color: order.payment_status === 'paid' ? '#15803d' : '#b45309' }}>
+                      <span style={{ fontWeight: 700, fontSize: 13.5, color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)' }}>
                         ₹{order.total_amount || 0} ({order.payment_status === 'paid' ? 'PAID' : 'COLLECT COD'})
                       </span>
                     </div>
-
-                    {order.festival_name && (
-                      <div style={{ fontSize: 13, color: '#7e22ce', fontWeight: 600 }}>
-                        Site: {order.festival_name}
-                        {order.people_count ? ` (${order.people_count} staff/people)` : ''}
-                      </div>
-                    )}
 
                     <div style={{ fontSize: 13.5, color: 'var(--text-primary)' }}>
                       <strong>Address:</strong> {order.address}, {order.area_name} - {order.pincode}
@@ -462,93 +659,133 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                       {order.eta_time ? ` · ETA ${order.eta_time}` : ''}
                     </div>
 
-                    <a
-                      href={`tel:${order.contact_phone}`}
-                      className="btn btn-soft-blue btn-sm"
-                      style={{ textDecoration: 'none', width: '100%', marginTop: 4 }}
-                    >
-                      <Phone size={14} />
-                      Call Customer ({order.contact_phone})
-                    </a>
+                    <div className="modal-two-col" style={{ marginTop: 4 }}>
+                      <a href={`tel:${order.contact_phone}`} className="btn btn-soft-blue btn-sm" style={{ textDecoration: 'none' }}>
+                        <Phone size={14} />
+                        Call Customer
+                      </a>
+                      <a
+                        href={getWhatsAppUrl(order)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-glass btn-sm"
+                        style={{ textDecoration: 'none', color: 'var(--accent-mint)' }}
+                      >
+                        <MessageCircle size={14} />
+                        WhatsApp
+                      </a>
+                    </div>
                   </div>
 
                   {/* Delivery Updates Section */}
                   {!isDelivered && !isFailed ? (
-                    <>
-                      <div className="modal-two-col" style={{ marginBottom: 14 }}>
-                        <div>
-                          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                            Empty Cans Returned
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            className="glass-input"
-                            style={{ width: '100%' }}
-                            value={emptyCansDraft[order.id] ?? order.can_count}
-                            onChange={(e) => setEmptyCansDraft((p) => ({ ...p, [order.id]: Number(e.target.value) }))}
-                          />
-                        </div>
-                        <div>
-                          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                            Cash Collected (₹)
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            className="glass-input"
-                            style={{ width: '100%' }}
-                            disabled={order.payment_status === 'paid'}
-                            value={order.payment_status === 'paid' ? 0 : (cashDraft[order.id] ?? order.total_amount)}
-                            onChange={(e) => setCashDraft((p) => ({ ...p, [order.id]: Number(e.target.value) }))}
-                          />
-                        </div>
-                      </div>
-
+                    showingFailPicker ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {step && (
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>Select Reason for Missed Delivery</div>
+                        {FAILURE_REASONS.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            className={`btn btn-sm ${failureReason === r ? 'btn-primary' : 'btn-glass'}`}
+                            style={{ justifyContent: 'flex-start', width: '100%' }}
+                            onClick={() => setFailureReason(r)}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                        <div className="modal-two-col" style={{ marginTop: 6 }}>
+                          <button type="button" className="btn btn-glass" onClick={() => setFailPanelOrderId(null)}>
+                            Back
+                          </button>
                           <button
                             type="button"
-                            className={`btn ${step.btnClass}`}
-                            style={{ width: '100%', padding: '12px 18px' }}
+                            className="btn"
+                            style={{ background: '#e11d48', color: '#fff' }}
                             disabled={updatingId === order.id}
-                            onClick={() => handleStatusUpdate(order, step.next)}
+                            onClick={() => handleStatusUpdate(order, 'failed', failureReason)}
                           >
-                            <Send size={15} />
-                            {updatingId === order.id ? 'Updating...' : step.label}
+                            Confirm Not Delivered
                           </button>
-                        )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="modal-two-col" style={{ marginBottom: 14 }}>
+                          <div>
+                            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                              Empty Cans Returned
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              className="glass-input"
+                              style={{ width: '100%' }}
+                              value={emptyCansDraft[order.id] ?? order.can_count}
+                              onChange={(e) => setEmptyCansDraft((p) => ({ ...p, [order.id]: Number(e.target.value) }))}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                              Cash Collected (₹)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              className="glass-input"
+                              style={{ width: '100%' }}
+                              disabled={order.payment_status === 'paid'}
+                              value={order.payment_status === 'paid' ? 0 : (cashDraft[order.id] ?? order.total_amount)}
+                              onChange={(e) => setCashDraft((p) => ({ ...p, [order.id]: Number(e.target.value) }))}
+                            />
+                          </div>
+                        </div>
 
-                        <div className="modal-two-col">
-                          {order.status !== 'out_for_delivery' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          {step && (
                             <button
                               type="button"
-                              className="btn btn-mint"
-                              style={{ width: '100%' }}
+                              className={`btn ${step.btnClass}`}
+                              style={{ width: '100%', padding: '12px 18px' }}
                               disabled={updatingId === order.id}
-                              onClick={() => handleStatusUpdate(order, 'delivered')}
+                              onClick={() => handleStatusUpdate(order, step.next)}
                             >
-                              <CheckCircle2 size={14} />
-                              Mark Delivered
+                              <Send size={15} />
+                              {updatingId === order.id ? 'Updating...' : step.label}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            className="btn btn-glass"
-                            style={{
-                              width: '100%',
-                              color: '#e11d48',
-                              gridColumn: order.status === 'out_for_delivery' ? '1 / -1' : undefined,
-                            }}
-                            disabled={updatingId === order.id}
-                            onClick={() => handleStatusUpdate(order, 'failed', 'Door locked / Customer unavailable')}
-                          >
-                            <AlertCircle size={14} />
-                            Not Delivered
-                          </button>
+
+                          <div className="modal-two-col">
+                            {order.status !== 'out_for_delivery' && (
+                              <button
+                                type="button"
+                                className="btn btn-mint"
+                                disabled={updatingId === order.id}
+                                onClick={() => handleStatusUpdate(order, 'delivered')}
+                              >
+                                <CheckCircle2 size={14} />
+                                Mark Delivered
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-glass"
+                              style={{
+                                color: 'var(--accent-rose)',
+                                gridColumn: order.status === 'out_for_delivery' ? '1 / -1' : undefined,
+                              }}
+                              disabled={updatingId === order.id}
+                              onClick={() => {
+                                setFailureReason(FAILURE_REASONS[0]);
+                                setFailPanelOrderId(order.id);
+                              }}
+                            >
+                              <AlertCircle size={14} />
+                              Not Delivered
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    </>
+                      </>
+                    )
                   ) : (
                     <div
                       style={{
@@ -557,11 +794,11 @@ export function DeliveryDashboard({ lockedAgent, initialSubTab, filterTab, onFil
                         textAlign: 'center',
                         fontWeight: 600,
                         background: isDelivered ? 'rgba(22, 163, 74, 0.12)' : 'rgba(244, 63, 94, 0.12)',
-                        color: isDelivered ? '#15803d' : '#e11d48',
+                        color: isDelivered ? 'var(--accent-mint)' : 'var(--accent-rose)',
                       }}
                     >
                       {isDelivered
-                        ? `Delivered · ${order.empty_cans_returned} empty cans returned · WhatsApp Invoice Sent`
+                        ? `Delivered · ${order.empty_cans_returned} empties returned · ₹${order.cash_collected || 0} cash`
                         : `Not Delivered (${order.failure_reason || 'Missed'})`}
                     </div>
                   )}
