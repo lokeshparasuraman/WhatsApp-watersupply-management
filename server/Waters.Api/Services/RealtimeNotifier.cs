@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Caching.Memory;
 using Waters.Api.Hubs;
 
 namespace Waters.Api.Services;
@@ -14,16 +15,20 @@ public interface IRealtimeNotifier
 public sealed class RealtimeNotifier : IRealtimeNotifier
 {
     private readonly IHubContext<WatersHub> _hub;
+    private readonly IMemoryCache _cache;
     private readonly ILogger<RealtimeNotifier> _logger;
 
-    public RealtimeNotifier(IHubContext<WatersHub> hub, ILogger<RealtimeNotifier> logger)
+    public RealtimeNotifier(IHubContext<WatersHub> hub, IMemoryCache cache, ILogger<RealtimeNotifier> logger)
     {
         _hub = hub;
+        _cache = cache;
         _logger = logger;
     }
 
     public async Task NotifyOrderChangedAsync(string action, long? orderId = null, string? orderCode = null, string? status = null, long? agentId = null)
     {
+        LiveCacheKeys.InvalidateOrders(_cache);
+
         var payload = new
         {
             action,
@@ -50,6 +55,8 @@ public sealed class RealtimeNotifier : IRealtimeNotifier
 
     public async Task NotifyAlertChangedAsync(string action, long? alertId = null, string? status = null)
     {
+        LiveCacheKeys.InvalidateOrders(_cache);
+
         var payload = new
         {
             action,
@@ -92,6 +99,11 @@ public sealed class RealtimeNotifier : IRealtimeNotifier
 
     public async Task NotifyDataUpdatedAsync(string scope)
     {
+        if (scope is "inventory" or "zones")
+        {
+            LiveCacheKeys.InvalidateCatalogAndZones(_cache);
+        }
+
         var payload = new
         {
             scope,

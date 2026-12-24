@@ -73,13 +73,17 @@ builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = Compre
 
 var connectionString = BuildPostgresConnectionString(builder.Configuration);
 
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
+builder.Services.AddHostedService<BackgroundTaskWorker>();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<IWatersRepository, PostgresWatersRepository>();
 builder.Services.AddHttpClient("BhashSms", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSignalR(options =>
 {
-    options.KeepAliveInterval = TimeSpan.FromSeconds(15);
-    options.ClientTimeoutInterval = TimeSpan.FromSeconds(45);
+    options.KeepAliveInterval = TimeSpan.FromSeconds(10);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(30);
+    options.StreamBufferCapacity = 32;
     options.MaximumReceiveMessageSize = 64 * 1024;
 });
 builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
@@ -350,11 +354,14 @@ static string BuildPostgresConnectionString(IConfiguration config)
     }
 
     csb.Pooling = true;
-    csb.MinPoolSize = 2;
-    csb.MaxPoolSize = 50;
+    csb.MinPoolSize = 4;
+    csb.MaxPoolSize = 80;
     csb.Timeout = 15;
     csb.CommandTimeout = 30;
     csb.KeepAlive = 30;
+    csb.ConnectionIdleLifetime = 120;
+    csb.ConnectionPruningInterval = 15;
+    csb.NoResetOnClose = true;
     csb.IncludeErrorDetail = false;
     csb.ApplicationName = "Waters.Api";
 

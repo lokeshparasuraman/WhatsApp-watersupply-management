@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
 using Waters.Api.Data;
 using Waters.Api.Models;
+using Waters.Api.Services;
 
 namespace Waters.Api.Controllers;
 
@@ -11,16 +13,22 @@ public sealed class PublicController : ControllerBase
 {
     private readonly IWatersRepository _repo;
     private readonly NpgsqlDataSource _dataSource;
+    private readonly IMemoryCache _cache;
 
-    public PublicController(IWatersRepository repo, NpgsqlDataSource dataSource)
+    public PublicController(IWatersRepository repo, NpgsqlDataSource dataSource, IMemoryCache cache)
     {
         _repo = repo;
         _dataSource = dataSource;
+        _cache = cache;
     }
 
     [HttpGet("catalog")]
     public async Task<IActionResult> GetCatalog()
     {
+        if (_cache.TryGetValue(LiveCacheKeys.PublicCatalog, out object? cached) && cached is not null)
+        {
+            return Ok(cached);
+        }
         IReadOnlyList<StockItemRecord> stockItems = Array.Empty<StockItemRecord>();
         try
         {
@@ -160,7 +168,9 @@ public sealed class PublicController : ControllerBase
             },
         };
 
-        return Ok(new { products, zones });
+        var payload = new { products, zones };
+        _cache.Set(LiveCacheKeys.PublicCatalog, payload, TimeSpan.FromSeconds(30));
+        return Ok(payload);
     }
 
     [HttpGet("track")]

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Waters.Api.Data;
 using Waters.Api.Models;
 using Waters.Api.Services;
@@ -14,17 +15,23 @@ public sealed class OrdersController : ControllerBase
     private readonly AssignmentService _assignment;
     private readonly IWhatsAppService _whatsApp;
     private readonly IRealtimeNotifier _realtime;
+    private readonly IBackgroundTaskQueue _background;
+    private readonly IMemoryCache _cache;
 
     public OrdersController(
         IWatersRepository repo,
         AssignmentService assignment,
         IWhatsAppService whatsApp,
-        IRealtimeNotifier realtime)
+        IRealtimeNotifier realtime,
+        IBackgroundTaskQueue background,
+        IMemoryCache cache)
     {
         _repo = repo;
         _assignment = assignment;
         _whatsApp = whatsApp;
         _realtime = realtime;
+        _background = background;
+        _cache = cache;
     }
 
     [HttpGet]
@@ -173,7 +180,9 @@ public sealed class OrdersController : ControllerBase
             });
         }
 
-        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        await _realtime.NotifyOrderChangedAsync("created", id, orderCode, OrderStatuses.OrderMade);
+
+        var notifyCtx = new OrderNotificationContext
         {
             OrderCode = orderCode,
             WhatsappNumber = normalizedWhatsapp,
@@ -187,9 +196,8 @@ public sealed class OrdersController : ControllerBase
             TotalAmount = totalAmount,
             PaymentMode = paymentMode,
             InvoiceNumber = invoiceNumber,
-        });
-
-        await _realtime.NotifyOrderChangedAsync("created", id, orderCode, OrderStatuses.OrderMade);
+        };
+        _background.Enqueue(_ => _whatsApp.SendOrderStatusNotificationAsync(notifyCtx));
 
         return StatusCode(201, new
         {
@@ -203,7 +211,14 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("stats")]
     public async Task<IActionResult> Stats()
     {
+        var sw = Stopwatch.StartNew();
+        if (_cache.TryGetValue(LiveCacheKeys.OrderStats, out OrderStatsResponse? cached) && cached is not null)
+        {
+            return Ok(cached);
+        }
         var stats = await _repo.GetOrderStatsAsync();
+        stats.QueryTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2);
+        _cache.Set(LiveCacheKeys.OrderStats, stats, TimeSpan.FromSeconds(15));
         return Ok(stats);
     }
 
@@ -341,23 +356,26 @@ public sealed class OrdersController : ControllerBase
 
         var reason = !string.IsNullOrWhiteSpace(body?.Reason) ? body.Reason.Trim() : "Cancelled on request";
         await _repo.CancelOrderAsync(id, reason, DateTimeOffset.UtcNow);
-
-        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
-        {
-            OrderCode = order.OrderCode,
-            WhatsappNumber = order.WhatsappNumber,
-            ContactPhone = order.ContactPhone,
-            CustomerName = order.CustomerName,
-            CanSize = order.CanSize,
-            CanCount = order.CanCount,
-            Status = OrderStatuses.Cancelled,
-            PreferredDate = order.PreferredDate,
-            PreferredTime = order.PreferredTime,
-            FailureReason = reason,
-        });
-
-        await _repo.LogAuditAsync("owner", "order_cancelled", "order", order.OrderCode, reason, HttpContext.Connection.RemoteIpAddress?.ToString());
         await _realtime.NotifyOrderChangedAsync("cancelled", id, order.OrderCode, OrderStatuses.Cancelled, order.AssignedAgentId);
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        _background.Enqueue(async _ =>
+        {
+            await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+            {
+                OrderCode = order.OrderCode,
+                WhatsappNumber = order.WhatsappNumber,
+                ContactPhone = order.ContactPhone,
+                CustomerName = order.CustomerName,
+                CanSize = order.CanSize,
+                CanCount = order.CanCount,
+                Status = OrderStatuses.Cancelled,
+                PreferredDate = order.PreferredDate,
+                PreferredTime = order.PreferredTime,
+                FailureReason = reason,
+            });
+            await _repo.LogAuditAsync("owner", "order_cancelled", "order", order.OrderCode, reason, ip);
+        });
 
         return Ok(new { id, order_code = order.OrderCode, status = OrderStatuses.Cancelled, whatsappNotified = true });
     }
@@ -472,7 +490,9 @@ public sealed class OrdersController : ControllerBase
             }
         }
 
-        await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
+        await _realtime.NotifyOrderChangedAsync("status_updated", id, order.OrderCode, status, order.AssignedAgentId);
+
+        var statusCtx = new OrderNotificationContext
         {
             OrderCode = order.OrderCode,
             WhatsappNumber = order.WhatsappNumber,
@@ -491,9 +511,8 @@ public sealed class OrdersController : ControllerBase
             InvoiceNumber = order.InvoiceNumber,
             EmptyCansReturned = emptyCansReturned ?? 0,
             FailureReason = failureReason,
-        });
-
-        await _realtime.NotifyOrderChangedAsync("status_updated", id, order.OrderCode, status, order.AssignedAgentId);
+        };
+        _background.Enqueue(_ => _whatsApp.SendOrderStatusNotificationAsync(statusCtx));
 
         return Ok(new
         {
