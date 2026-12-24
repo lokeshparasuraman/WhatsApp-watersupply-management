@@ -47,7 +47,7 @@ const DRIVER_NAV: DriverNavItem[] = [
   },
 ];
 
-export function DeliveryPortal() {
+export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: string) => void } = {}) {
   const { theme, toggleTheme } = useTheme();
   const [agent, setAgent] = useState<DeliveryAgent | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -423,6 +423,17 @@ export function DeliveryPortal() {
   return (
     <div className="delivery-auth-shell">
       <div className="glass-panel-strong delivery-auth-card apple-view-fade" style={{ position: 'relative' }}>
+        {onNavigateRoute && (
+          <button
+            type="button"
+            className="apple-nav-icon-btn"
+            style={{ position: 'absolute', top: 18, left: 18, padding: '6px 10px', gap: 5, fontSize: 12.5, color: 'var(--text-secondary)' }}
+            onClick={() => onNavigateRoute('/')}
+          >
+            <ArrowLeft size={14} strokeWidth={1.8} />
+            <span>Home</span>
+          </button>
+        )}
         <button
           type="button"
           className="apple-nav-icon-btn"

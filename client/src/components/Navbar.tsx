@@ -15,6 +15,7 @@ interface NavbarProps {
   activeTab: ActiveTab;
   onNavigate: (opts: NavNavigateOptions) => void;
   openAlerts: number;
+  onOpenStorefront?: () => void;
 }
 
 interface MegaMenuColumn {
@@ -49,6 +50,7 @@ const NAV_CONFIG: NavItemConfig[] = [
         links: [
           { label: '+ Phone Order', tab: 'owner', subTab: 'phone_desk' },
           { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
+          { label: 'Public Storefront (/) ↗', tab: 'owner', subTab: 'open_storefront' },
         ],
       },
     ],
@@ -164,7 +166,7 @@ const NAV_CONFIG: NavItemConfig[] = [
   },
 ];
 
-export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
+export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: NavbarProps) {
   const [hoveredId, setHoveredId] = useState<ActiveTab | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drilledId, setDrilledId] = useState<ActiveTab | null>(null);
@@ -254,6 +256,16 @@ export function Navbar({ activeTab, onNavigate, openAlerts }: NavbarProps) {
                 </button>
               );
             })}
+            <button
+              type="button"
+              role="menuitem"
+              className="apple-nav-link"
+              onMouseEnter={() => setHoveredId(null)}
+              onClick={() => (onOpenStorefront ? onOpenStorefront() : handleSelect('owner', 'open_storefront'))}
+              title="Open Public Storefront"
+            >
+              <span>Storefront</span>
+            </button>
             <button
               type="button"
               role="menuitem"

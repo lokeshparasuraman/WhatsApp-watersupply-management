@@ -97,10 +97,12 @@ npm --prefix client install
 ```powershell
 npm run dev
 ```
-- **Owner Dashboard (PC):** `http://localhost:5000`
-- **Delivery Portal (PC):** `http://localhost:5000/delivery`
-- **Mobile (same Wi-Fi / LAN):** `http://<YOUR_PC_LAN_IP>:5000` and `http://<YOUR_PC_LAN_IP>:5000/delivery`
+- **Public Storefront / Landing Page (`/`):** `http://localhost:5000`
+- **Owner Command Console (`/admin`):** `http://localhost:5000/admin`
+- **Delivery Partner Portal (`/delivery`):** `http://localhost:5000/delivery`
+- **Mobile (same Wi-Fi / LAN):** `http://<YOUR_PC_LAN_IP>:5000`, `/admin`, and `/delivery`
 - **API Health Check:** `http://localhost:4000/api/health`
+- **Public Catalog API:** `http://localhost:4000/api/public/catalog`
 - **SignalR Hub:** `/hubs/waters`
 
 ### Run Separately (Two Terminals)
@@ -112,10 +114,27 @@ dotnet run --project server/Waters.Api/Waters.Api.csproj --no-launch-profile
 npm --prefix client run dev
 ```
 
-### Production Build
+### Production Single-Server Build (Serves SPA + API on One Port)
 ```powershell
 npm run build
 npm start
+```
+In production, `Waters.Api` binds to `0.0.0.0:4000` (or `$PORT`), serves the compiled React SPA with Brotli/Gzip compression and immutable asset caching, handles `/`, `/admin`, and `/delivery` SPA routes, and trusts reverse-proxy `X-Forwarded-*` headers.
+
+### Linux Server Deployment
+
+#### Option A — Docker & Docker Compose (Recommended on Any Linux VPS)
+```bash
+cp .env.example .env
+# Edit .env with your DATABASE_URL, OTP_HMAC_SECRET, and BhashSMS credentials
+docker compose up -d --build
+```
+
+#### Option B — Bare-Metal Ubuntu / Debian (`systemd` + Nginx)
+```bash
+chmod +x deploy/linux/deploy.sh
+./deploy/linux/deploy.sh
+# Copy deploy/linux/nginx.conf to /etc/nginx/sites-available/waters.conf, update server_name, and reload nginx
 ```
 
 ---

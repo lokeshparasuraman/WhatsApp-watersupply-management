@@ -12,19 +12,51 @@ import { LedgerCrmHub } from './components/LedgerCrmHub';
 import { DeliveryDashboard } from './components/DeliveryDashboard';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DeliveryPortal } from './components/DeliveryPortal';
+import { LandingPage } from './components/LandingPage';
 
-export default function App() {
-  const isDeliveryPortal =
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/delivery');
-
-  if (isDeliveryPortal) {
-    return <DeliveryPortal />;
-  }
-
-  return <OwnerApp />;
+function resolveCurrentPath(): string {
+  if (typeof window === 'undefined') return '/';
+  return window.location.pathname || '/';
 }
 
-function OwnerApp() {
+export default function App() {
+  const [pathname, setPathname] = useState<string>(resolveCurrentPath);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(resolveCurrentPath());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateRoute = useCallback((nextPath: string) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setPathname(nextPath);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  const normalized = pathname.toLowerCase();
+
+  if (normalized.startsWith('/delivery')) {
+    return <DeliveryPortal onNavigateRoute={navigateRoute} />;
+  }
+
+  if (
+    normalized.startsWith('/admin') ||
+    normalized.startsWith('/dashboard') ||
+    normalized.startsWith('/owner') ||
+    normalized.startsWith('/console')
+  ) {
+    return <OwnerApp onNavigateRoute={navigateRoute} />;
+  }
+
+  // Default deployed homepage (/): Apple-style customer & business landing page
+  return <LandingPage onNavigateRoute={navigateRoute} />;
+}
+
+function OwnerApp({ onNavigateRoute }: { onNavigateRoute: (path: string) => void }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('owner');
   const [subTab, setSubTab] = useState<string | undefined>(undefined);
   const [navNonce, setNavNonce] = useState(0);
@@ -62,19 +94,31 @@ function OwnerApp() {
     setOpenAlerts(Number(stats.openAlerts || 0));
   }, []);
 
-  const handleNavigate = useCallback((opts: NavNavigateOptions) => {
-    if (opts.subTab === 'open_portal') {
-      window.open('/delivery', '_blank', 'noopener,noreferrer');
-      return;
-    }
-    setActiveTab(opts.tab);
-    setSubTab(opts.subTab);
-    setNavNonce((n) => n + 1);
-  }, []);
+  const handleNavigate = useCallback(
+    (opts: NavNavigateOptions) => {
+      if (opts.subTab === 'open_portal') {
+        onNavigateRoute('/delivery');
+        return;
+      }
+      if (opts.subTab === 'open_storefront') {
+        onNavigateRoute('/');
+        return;
+      }
+      setActiveTab(opts.tab);
+      setSubTab(opts.subTab);
+      setNavNonce((n) => n + 1);
+    },
+    [onNavigateRoute]
+  );
 
   return (
     <>
-      <Navbar activeTab={activeTab} onNavigate={handleNavigate} openAlerts={openAlerts} />
+      <Navbar
+        activeTab={activeTab}
+        onNavigate={handleNavigate}
+        openAlerts={openAlerts}
+        onOpenStorefront={() => onNavigateRoute('/')}
+      />
 
       <main className="page-container">
         <div key={`${activeTab}-${navNonce}`} className="apple-view-fade">

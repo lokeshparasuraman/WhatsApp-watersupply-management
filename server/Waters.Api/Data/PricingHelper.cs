@@ -8,6 +8,8 @@ public static class PricingHelper
         ["10L Can"] = 30,
         ["5L Jar"] = 25,
         ["1L Case (12)"] = 120,
+        ["500ml Case (24)"] = 135,
+        ["300ml Case (24)"] = 115,
     };
 
     public static double GetCanUnitPrice(string canSize) =>

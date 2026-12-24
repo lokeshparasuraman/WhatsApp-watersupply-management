@@ -169,20 +169,24 @@ public sealed class BusinessController : ControllerBase
             return BadRequest(new { error = "Customer name, WhatsApp number, address, and area are required." });
         }
 
+        if (!GeoHelper.TryNormalizeTenDigitPhone(body.WhatsappNumber, out var normalizedWhatsapp))
+            return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
+
+        var frequency = body.Frequency is "daily" or "alternate" or "weekly" ? body.Frequency : "alternate";
         var tomorrow = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
         var id = await _repo.CreateSubscriptionAsync(new SubscriptionRecord
         {
-            WhatsappNumber = body.WhatsappNumber,
-            CustomerName = body.CustomerName,
+            WhatsappNumber = normalizedWhatsapp,
+            CustomerName = body.CustomerName.Trim(),
             CanSize = string.IsNullOrWhiteSpace(body.CanSize) ? "20L Can" : body.CanSize,
             CanCount = Math.Max(1, body.CanCount ?? 2),
-            Frequency = string.IsNullOrWhiteSpace(body.Frequency) ? "alternate" : body.Frequency,
+            Frequency = frequency,
             PreferredTime = string.IsNullOrWhiteSpace(body.PreferredTime) ? "09:00 AM - 11:00 AM" : body.PreferredTime,
-            Address = body.Address,
-            AreaName = body.AreaName,
-            Pincode = body.Pincode ?? string.Empty,
-            Landmark = body.Landmark ?? string.Empty,
-            PaymentMode = string.IsNullOrWhiteSpace(body.PaymentMode) ? "wallet" : body.PaymentMode,
+            Address = body.Address.Trim(),
+            AreaName = body.AreaName.Trim(),
+            Pincode = (body.Pincode ?? string.Empty).Trim(),
+            Landmark = (body.Landmark ?? string.Empty).Trim(),
+            PaymentMode = string.IsNullOrWhiteSpace(body.PaymentMode) ? "upi" : body.PaymentMode,
             Active = 1,
             NextDeliveryDate = tomorrow,
         });

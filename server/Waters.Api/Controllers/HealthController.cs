@@ -15,6 +15,7 @@ public sealed class HealthController : ControllerBase
     }
 
     [HttpGet]
+    [HttpHead]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         var dbHealthy = false;
@@ -33,9 +34,10 @@ public sealed class HealthController : ControllerBase
         var payload = new
         {
             ok = dbHealthy,
-            service = "Waters Automation API",
+            service = "Waters Platform API",
             database = dbHealthy ? "connected" : "unavailable",
             realtime = "signalr",
+            platform = Environment.OSVersion.Platform.ToString().ToLowerInvariant(),
             timestamp = DateTimeOffset.UtcNow.ToString("O"),
         };
 

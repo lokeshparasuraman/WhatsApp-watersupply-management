@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: waters-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-waters}
+      POSTGRES_USER: ${POSTGRES_USER:-waters}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - waters_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-waters} -d ${POSTGRES_DB:-waters}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  waters:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: waters-platform
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${PORT:-4000}:4000"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      HOST: 0.0.0.0
+      PORT: 4000
+      TRUST_PROXY_HEADERS: "true"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://waters:change_me_strong_password@postgres:5432/waters}
+      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-replace-with-64-char-random-hex-secret-in-production}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      BHASHSMS_BASE_URL: ${BHASHSMS_BASE_URL:-http://bhashsms.com/api/sendmsg.php}
+      BHASHSMS_USER: ${BHASHSMS_USER:-}
+      BHASHSMS_PASS: ${BHASHSMS_PASS:-}
+      BHASHSMS_SENDER: ${BHASHSMS_SENDER:-BUZWAP}
+      BHASHSMS_WEBHOOK_SECRET: ${BHASHSMS_WEBHOOK_SECRET:-}
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+
+volumes:
+  waters_pgdata:

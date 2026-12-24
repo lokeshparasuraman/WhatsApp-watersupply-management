@@ -1,5 +1,9 @@
+using System.IO.Compression;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.Extensions.FileProviders;
 using Npgsql;
 using Waters.Api.Data;
 using Waters.Api.Hubs;
@@ -10,24 +14,74 @@ LoadLocalEnv();
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Linux & container friendly host/port binding (defaults to 0.0.0.0:4000 so Docker, systemd & Nginx reach Kestrel)
+var hostEnv = Environment.GetEnvironmentVariable("HOST");
+var bindHost = string.IsNullOrWhiteSpace(hostEnv) ? "0.0.0.0" : hostEnv.Trim();
 var portEnv = Environment.GetEnvironmentVariable("PORT");
 if (int.TryParse(portEnv, out var port) && port > 0)
 {
-    builder.WebHost.UseUrls($"http://localhost:{port}");
+    builder.WebHost.UseUrls($"http://{bindHost}:{port}");
 }
 else if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
 {
-    builder.WebHost.UseUrls("http://localhost:4000");
+    builder.WebHost.UseUrls($"http://{bindHost}:4000");
 }
 
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+// Graceful SIGTERM shutdown & production Kestrel limits for Linux servers
+builder.Host.ConfigureHostOptions(options =>
+{
+    options.ShutdownTimeout = TimeSpan.FromSeconds(15);
+});
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 10 * 1024 * 1024;
+    options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(120);
+    options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(30);
+});
+
+// Trust X-Forwarded-For / X-Forwarded-Proto behind Linux Nginx / Caddy / Cloudflare / Docker reverse proxies
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 2;
+    var trustProxy = Environment.GetEnvironmentVariable("TRUST_PROXY_HEADERS");
+    if (!string.Equals(trustProxy, "false", StringComparison.OrdinalIgnoreCase))
+    {
+        options.KnownNetworks.Clear();
+        options.KnownProxies.Clear();
+    }
+});
+
+// Brotli + Gzip compression for fast SPA & JSON delivery over Linux networks
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[]
+    {
+        "application/json",
+        "application/javascript",
+        "text/css",
+        "image/svg+xml",
+    });
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
 var connectionString = BuildPostgresConnectionString(builder.Configuration);
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<IWatersRepository, PostgresWatersRepository>();
 builder.Services.AddHttpClient("BhashSms", client => client.Timeout = TimeSpan.FromSeconds(15));
-builder.Services.AddSignalR();
+builder.Services.AddSignalR(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(15);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(45);
+    options.MaximumReceiveMessageSize = 64 * 1024;
+});
 builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
 builder.Services.AddSingleton<IWhatsAppService, WhatsAppService>();
 builder.Services.AddSingleton<AssignmentService>();
@@ -42,15 +96,27 @@ builder.Services.AddSwaggerGen();
 var allowedOriginsRaw = Environment.GetEnvironmentVariable("ALLOWED_ORIGINS");
 var allowedOrigins = !string.IsNullOrWhiteSpace(allowedOriginsRaw)
     ? allowedOriginsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-    : new[] { "http://localhost:5000", "http://127.0.0.1:5000", "http://localhost:5173", "http://127.0.0.1:5173" };
+    : new[] { "http://localhost:5000", "http://127.0.0.1:5000", "http://localhost:4000", "http://127.0.0.1:4000", "http://localhost:5173", "http://127.0.0.1:5173" };
 
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
-        policy.WithOrigins(allowedOrigins)
-              .AllowAnyMethod()
-              .AllowAnyHeader()
-              .AllowCredentials());
+    {
+        if (allowedOrigins.Contains("*", StringComparer.Ordinal))
+        {
+            policy.SetIsOriginAllowed(_ => true)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader()
+                  .AllowCredentials();
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader()
+                  .AllowCredentials();
+        }
+    });
 });
 
 builder.Services.AddRateLimiter(options =>
@@ -69,7 +135,7 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 240,
+                PermitLimit = 300,
                 Window = TimeSpan.FromMinutes(1),
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                 QueueLimit = 0,
@@ -92,6 +158,8 @@ var app = builder.Build();
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Waters.Startup");
 await PostgresSchemaInitializer.InitializeAsync(connectionString, logger);
 await DemoLogin.EnsureDemoAgentAsync(connectionString, logger);
+
+app.UseForwardedHeaders();
 
 app.UseExceptionHandler(errApp =>
 {
@@ -121,6 +189,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.UseResponseCompression();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -130,22 +200,105 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.UseRateLimiter();
 
+// Serve compiled React SPA (Landing Page at /, Admin at /admin, Delivery Portal at /delivery) when built
+var staticRoot = ResolveStaticWebRoot(app.Environment.ContentRootPath);
+if (staticRoot is not null)
+{
+    logger.LogInformation("Serving compiled frontend assets from {StaticRoot}", staticRoot);
+    var fileProvider = new PhysicalFileProvider(staticRoot);
+
+    app.UseDefaultFiles(new DefaultFilesOptions
+    {
+        FileProvider = fileProvider,
+    });
+
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = fileProvider,
+        OnPrepareResponse = ctx =>
+        {
+            var reqPath = ctx.Context.Request.Path.Value ?? string.Empty;
+            if (reqPath.StartsWith("/assets/", StringComparison.Ordinal))
+            {
+                ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+            }
+            else if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Context.Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+            }
+            else
+            {
+                ctx.Context.Response.Headers["Cache-Control"] = "public, max-age=3600";
+            }
+        },
+    });
+}
+
 app.MapControllers();
 app.MapHub<WatersHub>(WatersHub.HubRoute);
 
-Console.WriteLine($"Waters API (PostgreSQL + SignalR) listening on {string.Join(", ", app.Urls.Count > 0 ? app.Urls : new[] { "http://localhost:4000" })}");
+if (staticRoot is not null)
+{
+    var indexHtmlPath = Path.Combine(staticRoot, "index.html");
+    app.MapFallback(async context =>
+    {
+        var reqPath = context.Request.Path.Value ?? string.Empty;
+        if (reqPath.StartsWith("/api", StringComparison.OrdinalIgnoreCase) ||
+            reqPath.StartsWith("/hubs", StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("""{"error":"Endpoint not found."}""");
+            return;
+        }
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+        await context.Response.SendFileAsync(indexHtmlPath);
+    });
+}
+
+Console.WriteLine($"Waters Platform (PostgreSQL + SignalR + SPA) listening on {string.Join(", ", app.Urls.Count > 0 ? app.Urls : new[] { $"http://{bindHost}:4000" })}");
 app.Run();
+
+static string? ResolveStaticWebRoot(string contentRoot)
+{
+    var explicitPath = Environment.GetEnvironmentVariable("FRONTEND_DIST_PATH");
+    var candidates = new List<string>();
+    if (!string.IsNullOrWhiteSpace(explicitPath))
+        candidates.Add(explicitPath.Trim());
+
+    candidates.AddRange(new[]
+    {
+        Path.Combine(contentRoot, "wwwroot"),
+        Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+        Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "client", "dist")),
+        Path.GetFullPath(Path.Combine(contentRoot, "..", "client", "dist")),
+        Path.GetFullPath(Path.Combine(contentRoot, "client", "dist")),
+    });
+
+    foreach (var dir in candidates.Distinct(StringComparer.Ordinal))
+    {
+        if (Directory.Exists(dir) && File.Exists(Path.Combine(dir, "index.html")))
+            return dir;
+    }
+
+    return null;
+}
 
 static void LoadLocalEnv()
 {
     var cwd = Directory.GetCurrentDirectory();
+    var baseDir = AppContext.BaseDirectory;
     var files = new[]
     {
+        "/etc/waters/waters.env",
+        Path.Combine(baseDir, ".env"),
         Path.Combine(cwd, ".env"),
         Path.GetFullPath(Path.Combine(cwd, "..", ".env")),
         Path.GetFullPath(Path.Combine(cwd, "..", "..", ".env")),
     };
-    foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists))
+    foreach (var file in files.Distinct(StringComparer.Ordinal).Where(File.Exists))
     {
         foreach (var raw in File.ReadAllLines(file))
         {
@@ -201,11 +354,13 @@ static string BuildPostgresConnectionString(IConfiguration config)
     csb.MaxPoolSize = 50;
     csb.Timeout = 15;
     csb.CommandTimeout = 30;
+    csb.KeepAlive = 30;
     csb.IncludeErrorDetail = false;
     csb.ApplicationName = "Waters.Api";
 
     var isLocal = string.IsNullOrWhiteSpace(csb.Host) ||
                   csb.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                  csb.Host.Equals("postgres", StringComparison.OrdinalIgnoreCase) ||
                   csb.Host is "127.0.0.1" or "::1";
     if (!isLocal && csb.SslMode is SslMode.Prefer or SslMode.Disable)
         csb.SslMode = SslMode.Require;

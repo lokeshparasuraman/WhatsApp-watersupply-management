@@ -204,10 +204,12 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
             onChange={setCanSize}
             ariaLabel="Can size"
             options={[
-              { value: '20L Can', label: '20L Can (₹45)' },
-              { value: '10L Can', label: '10L Can (₹30)' },
+              { value: '20L Can', label: '20L Jar (₹45)' },
+              { value: '10L Can', label: '10L Jar (₹30)' },
               { value: '5L Jar', label: '5L Jar (₹25)' },
               { value: '1L Case (12)', label: '1L Case x12 (₹120)' },
+              { value: '500ml Case (24)', label: '500ml Case x24 (₹135)' },
+              { value: '300ml Case (24)', label: '300ml Case x24 (₹115)' },
             ]}
           />
 

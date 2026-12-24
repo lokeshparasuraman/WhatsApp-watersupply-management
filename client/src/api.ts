@@ -361,6 +361,71 @@ export const api = {
     return request<{ data: SubscriptionRecord[] }>('/api/subscriptions');
   },
 
+  createSubscription(payload: {
+    whatsapp_number: string;
+    customer_name: string;
+    can_size: string;
+    can_count: number;
+    frequency: 'daily' | 'alternate' | 'weekly';
+    preferred_time: string;
+    address: string;
+    area_name: string;
+    pincode: string;
+    landmark?: string;
+    payment_mode: string;
+  }) {
+    return request<{ id: number; next_delivery_date: string }>('/api/subscriptions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getPublicCatalog() {
+    return request<{
+      products: Array<{
+        id: string;
+        canSize: string;
+        title: string;
+        volumeBadge: string;
+        packBadge: string;
+        category: string;
+        isReturnable: boolean;
+        price: number;
+        inStock: boolean;
+      }>;
+      zones: Array<{ area: string; pincode: string }>;
+    }>('/api/public/catalog');
+  },
+
+  trackPublicOrder(phone: string, code?: string) {
+    const qs = new URLSearchParams();
+    qs.set('phone', phone);
+    if (code && code.trim()) qs.set('code', code.trim());
+    return request<{
+      data: Array<{
+        order_code: string;
+        status: OrderStatus;
+        order_type: 'home' | 'commercial';
+        can_size: string;
+        can_count: number;
+        area_name: string;
+        pincode: string;
+        preferred_date: string;
+        preferred_time: string;
+        eta_time: string | null;
+        total_amount: number;
+        payment_mode: string;
+        payment_status: string;
+        invoice_number: string | null;
+        partner_name: string | null;
+        partner_vehicle: string | null;
+        booked_at: string;
+        updated_at: string;
+        delivered_at: string | null;
+      }>;
+    }>(`/api/public/track?${qs.toString()}`);
+  },
+
   toggleSubscription(id: number) {
     return request<{ id: number; active: number }>(`/api/subscriptions/${id}/toggle`, { method: 'PATCH' });
   },

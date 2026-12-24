@@ -1,8 +1,10 @@
 node_modules/
 dist/
+publish/
 bin/
 obj/
 .env
+!.env.example
 *.tsbuildinfo
 *.db
 *.db-wal
