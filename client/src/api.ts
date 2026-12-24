@@ -397,6 +397,20 @@ export const api = {
     }>('/api/public/catalog');
   },
 
+  lookupPincode(pincode: string) {
+    return request<{
+      pincode: string;
+      area: string;
+      city: string;
+      state: string;
+      areas: string[];
+      serviceable: boolean;
+      deliveryFee: number;
+      minOrderQty: number;
+      source: string;
+    }>(`/api/public/pincode/${encodeURIComponent(pincode)}`);
+  },
+
   trackPublicOrder(phone: string, code?: string) {
     const qs = new URLSearchParams();
     qs.set('phone', phone);

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using Npgsql;
@@ -14,12 +15,18 @@ public sealed class PublicController : ControllerBase
     private readonly IWatersRepository _repo;
     private readonly NpgsqlDataSource _dataSource;
     private readonly IMemoryCache _cache;
+    private readonly IHttpClientFactory _httpClientFactory;
 
-    public PublicController(IWatersRepository repo, NpgsqlDataSource dataSource, IMemoryCache cache)
+    public PublicController(
+        IWatersRepository repo,
+        NpgsqlDataSource dataSource,
+        IMemoryCache cache,
+        IHttpClientFactory httpClientFactory)
     {
         _repo = repo;
         _dataSource = dataSource;
         _cache = cache;
+        _httpClientFactory = httpClientFactory;
     }
 
     [HttpGet("catalog")]
@@ -223,5 +230,101 @@ public sealed class PublicController : ControllerBase
         });
 
         return Ok(new { data = sanitized });
+    }
+
+    [HttpGet("pincode/{pincode}")]
+    public async Task<IActionResult> LookupPincode(string pincode, CancellationToken ct)
+    {
+        var clean = (pincode ?? string.Empty).Trim();
+        if (clean.Length != 6 || !clean.All(char.IsDigit))
+            return BadRequest(new { error = "Enter a valid 6-digit pincode." });
+
+        var cacheKey = $"waters:pincode:{clean}";
+        if (_cache.TryGetValue(cacheKey, out object? cached) && cached is not null)
+            return Ok(cached);
+
+        // Optional delivery fee / active flag from owner's service_zones (never hardcodes place names)
+        var serviceable = true;
+        var deliveryFee = 0.0;
+        var minOrderQty = 1;
+        try
+        {
+            await using var conn = await _dataSource.OpenConnectionAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                "SELECT delivery_fee, min_order_qty, active FROM service_zones WHERE pincode = @pin LIMIT 1",
+                conn);
+            cmd.Parameters.AddWithValue("pin", clean);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                deliveryFee = reader.GetDouble(0);
+                minOrderQty = reader.GetInt32(1);
+                serviceable = reader.GetBoolean(2);
+            }
+        }
+        catch
+        {
+            // Continue with real-time India Post lookup
+        }
+
+        // Real-time lookup via official India Post API (all Indian pincodes, zero hardcoded data)
+        try
+        {
+            var client = _httpClientFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(6);
+            using var resp = await client.GetAsync($"https://api.postalpincode.in/pincode/{clean}", ct);
+            if (!resp.IsSuccessStatusCode)
+                return NotFound(new { error = "Could not look up this pincode. Please enter area manually." });
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+            {
+                var first = doc.RootElement[0];
+                var status = first.TryGetProperty("Status", out var stEl) ? stEl.GetString() : null;
+                if (string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase) &&
+                    first.TryGetProperty("PostOffice", out var poArr) &&
+                    poArr.ValueKind == JsonValueKind.Array &&
+                    poArr.GetArrayLength() > 0)
+                {
+                    var areas = new List<string>();
+                    var city = string.Empty;
+                    var state = string.Empty;
+
+                    foreach (var po in poArr.EnumerateArray())
+                    {
+                        var name = po.TryGetProperty("Name", out var nEl) ? (nEl.GetString() ?? string.Empty).Trim() : string.Empty;
+                        if (!string.IsNullOrEmpty(name) && !areas.Contains(name, StringComparer.OrdinalIgnoreCase))
+                            areas.Add(name);
+                        if (string.IsNullOrEmpty(city) && po.TryGetProperty("District", out var dEl))
+                            city = (dEl.GetString() ?? string.Empty).Trim();
+                        if (string.IsNullOrEmpty(state) && po.TryGetProperty("State", out var sEl))
+                            state = (sEl.GetString() ?? string.Empty).Trim();
+                    }
+
+                    var primaryArea = areas.Count > 0 ? areas[0] : city;
+                    var apiPayload = new
+                    {
+                        pincode = clean,
+                        area = primaryArea,
+                        city,
+                        state,
+                        areas = areas.Take(10).ToArray(),
+                        serviceable,
+                        deliveryFee,
+                        minOrderQty,
+                        source = "indiapost",
+                    };
+                    _cache.Set(cacheKey, apiPayload, TimeSpan.FromHours(24));
+                    return Ok(apiPayload);
+                }
+            }
+        }
+        catch
+        {
+            // Return friendly message so user can type manually
+        }
+
+        return NotFound(new { error = "Pincode not found. You can enter your area manually." });
     }
 }

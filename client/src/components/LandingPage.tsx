@@ -153,19 +153,6 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   },
 ];
 
-const DEFAULT_ZONES = [
-  { area: 'Indiranagar', pincode: '560038' },
-  { area: 'Koramangala', pincode: '560034' },
-  { area: 'Whitefield', pincode: '560066' },
-  { area: 'Jayanagar', pincode: '560041' },
-  { area: 'HSR Layout', pincode: '560102' },
-  { area: 'Malleshwaram', pincode: '560003' },
-  { area: 'BTM Layout', pincode: '560076' },
-  { area: 'Marathahalli', pincode: '560037' },
-  { area: 'JP Nagar', pincode: '560078' },
-  { area: 'Hebbal', pincode: '560024' },
-];
-
 const DELIVERY_SLOTS = [
   { value: '07:00 AM - 09:00 AM', label: '07:00 AM – 09:00 AM (Morning Express)' },
   { value: '09:00 AM - 11:00 AM', label: '09:00 AM – 11:00 AM (Forenoon)' },
@@ -192,7 +179,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
   const { theme, toggleTheme } = useTheme();
 
   const [products, setProducts] = useState<StoreProduct[]>(DEFAULT_PRODUCTS);
-  const [zones, setZones] = useState(DEFAULT_ZONES);
   const [selectedZone, setSelectedZone] = useState<{ area: string; pincode: string }>(() => {
     try {
       const saved = localStorage.getItem('waters_selected_zone');
@@ -203,13 +189,18 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
     } catch {
       // ignore
     }
-    return DEFAULT_ZONES[0];
+    return { area: '', pincode: '' };
   });
 
   const [filter, setFilter] = useState<FilterCategory>('all');
   const [bag, setBag] = useState<Record<string, number>>({ '20l-jar': 2 });
   const [bagOpen, setBagOpen] = useState(false);
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
+  const [zoneAreaDraft, setZoneAreaDraft] = useState(selectedZone.area);
+  const [zonePinDraft, setZonePinDraft] = useState(selectedZone.pincode);
+  const [zoneLookupBusy, setZoneLookupBusy] = useState(false);
+  const [zoneLookupHint, setZoneLookupHint] = useState<string | null>(null);
+  const [zoneSuggestions, setZoneSuggestions] = useState<string[]>([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [subModalFreq, setSubModalFreq] = useState<'daily' | 'alternate' | 'weekly' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -278,6 +269,42 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
     }
   }, [selectedZone]);
 
+  // Auto-lookup place / area name whenever user enters a 6-digit pincode
+  useEffect(() => {
+    if (!zoneModalOpen) return;
+    const cleanPin = zonePinDraft.replace(/\D/g, '');
+    if (cleanPin.length !== 6) {
+      setZoneLookupHint(null);
+      setZoneSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    setZoneLookupBusy(true);
+    setZoneLookupHint('Looking up area...');
+    api
+      .lookupPincode(cleanPin)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.area) {
+          setZoneAreaDraft(res.area);
+        }
+        setZoneSuggestions(res.areas?.length > 1 ? res.areas : []);
+        const loc = [res.area, res.city, res.state].filter(Boolean).join(', ');
+        setZoneLookupHint(res.serviceable ? `Found: ${loc}` : `Found: ${loc} (delivery paused here)`);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setZoneSuggestions([]);
+        setZoneLookupHint('Pincode not found. Enter your area manually.');
+      })
+      .finally(() => {
+        if (!cancelled) setZoneLookupBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [zonePinDraft, zoneModalOpen]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 4200);
@@ -291,7 +318,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
       .getPublicCatalog()
       .then((res) => {
         if (cancelled) return;
-        if (res.zones?.length) setZones(res.zones);
         if (res.products?.length) {
           setProducts((prev) =>
             prev.map((item) => {
@@ -561,7 +587,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               title="Select delivery zone"
             >
               <MapPin size={12.5} />
-              <span className="lp-zone-pill-text">{selectedZone.area}</span>
+              <span className="lp-zone-pill-text">{selectedZone.area || 'Set Location'}</span>
             </button>
 
             <button
@@ -676,7 +702,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                   }}
                 >
                   <MapPin size={15} />
-                  <span>{selectedZone.area} ({selectedZone.pincode})</span>
+                  <span>{selectedZone.area ? `${selectedZone.area} (${selectedZone.pincode})` : 'Set Delivery Location'}</span>
                 </button>
 
                 <button
@@ -830,7 +856,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             <button type="button" className="btn btn-glass" onClick={() => setZoneModalOpen(true)}>
               <MapPin size={14} color="var(--accent-blue)" />
               <span>
-                Zone: {selectedZone.area} ({selectedZone.pincode})
+                {selectedZone.area ? `${selectedZone.area} (${selectedZone.pincode})` : 'Set Location'}
               </span>
             </button>
           </div>
@@ -1472,48 +1498,103 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </div>
       </footer>
 
-      {/* Service Zone Picker Modal */}
+      {/* Manual Delivery Area & Pincode Modal */}
       {zoneModalOpen &&
         createPortal(
           <div className="modal-backdrop" onClick={() => setZoneModalOpen(false)}>
-            <div
+            <form
               className="glass-panel-strong modal-content"
-              style={{ maxWidth: 480, padding: 24 }}
+              style={{ maxWidth: 420, padding: 24 }}
               onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const cleanArea = zoneAreaDraft.trim();
+                const cleanPin = zonePinDraft.replace(/\D/g, '').slice(0, 6);
+                if (!cleanArea || cleanPin.length !== 6) {
+                  setToast('Please enter your area name and a valid 6-digit pincode.');
+                  return;
+                }
+                setSelectedZone({ area: cleanArea, pincode: cleanPin });
+                setZoneModalOpen(false);
+                setToast(`Delivery location set to ${cleanArea} (${cleanPin}).`);
+              }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                 <div>
-                  <h3 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>Select Delivery Zone</h3>
+                  <h3 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.02em' }}>Delivery Location</h3>
                   <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                    Choose your neighborhood for instant 2-hour slot availability
+                    Enter your area and 6-digit pincode
                   </p>
                 </div>
-                <button type="button" className="apple-theme-btn" onClick={() => setZoneModalOpen(false)}>
+                <button type="button" className="apple-theme-btn" onClick={() => setZoneModalOpen(false)} aria-label="Close">
                   <X size={16} />
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                {zones.map((z) => {
-                  const active = z.pincode === selectedZone.pincode && z.area === selectedZone.area;
-                  return (
-                    <button
-                      key={`${z.area}-${z.pincode}`}
-                      type="button"
-                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-glass'}`}
-                      style={{ justifyContent: 'space-between' }}
-                      onClick={() => {
-                        setSelectedZone(z);
-                        setZoneModalOpen(false);
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="field-group">
+                  <label className="field-label">Pincode</label>
+                  <input
+                    className="glass-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="[0-9]{6}"
+                    required
+                    placeholder="Enter 6-digit pincode"
+                    value={zonePinDraft}
+                    onChange={(e) => setZonePinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  />
+                  {zoneLookupHint && (
+                    <span
+                      style={{
+                        fontSize: 12,
+                        paddingLeft: 10,
+                        color: zoneLookupBusy ? 'var(--text-muted)' : zoneLookupHint.startsWith('Found:') ? 'var(--accent-blue)' : 'var(--text-secondary)',
                       }}
                     >
-                      <span>{z.area}</span>
-                      <span style={{ opacity: 0.75, fontSize: 11.5 }}>{z.pincode}</span>
-                    </button>
-                  );
-                })}
+                      {zoneLookupHint}
+                    </span>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label">Area / Locality</label>
+                  <input
+                    className="glass-input"
+                    required
+                    placeholder="Auto-filled or enter manually"
+                    value={zoneAreaDraft}
+                    onChange={(e) => setZoneAreaDraft(e.target.value)}
+                  />
+                </div>
+
+                {zoneSuggestions.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {zoneSuggestions.map((place) => (
+                      <button
+                        key={place}
+                        type="button"
+                        className={`btn btn-sm ${zoneAreaDraft === place ? 'btn-primary' : 'btn-glass'}`}
+                        style={{ padding: '5px 11px', fontSize: 12 }}
+                        onClick={() => setZoneAreaDraft(place)}
+                      >
+                        {place}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 18 }}>
+                <button type="button" className="btn btn-glass" onClick={() => setZoneModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Save Location
+                </button>
+              </div>
+            </form>
           </div>,
           document.body
         )}
