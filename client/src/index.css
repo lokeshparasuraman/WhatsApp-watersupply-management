@@ -1,14 +1,16 @@
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
 
-  /* Apple Liquid Glass Palette — Zero Harsh Borders */
-  --bg-canvas: #eef4fb;
-  --glass-bg: rgba(255, 255, 255, 0.56);
-  --glass-bg-strong: rgba(255, 255, 255, 0.74);
-  --glass-bg-subtle: rgba(255, 255, 255, 0.38);
-  --glass-specular: inset 0 1px 1px rgba(255, 255, 255, 0.88), inset 0 -1px 1px rgba(255, 255, 255, 0.25);
-  --shadow-glass: 0 12px 36px rgba(15, 35, 66, 0.065), 0 2px 8px rgba(15, 35, 66, 0.03);
-  --shadow-glass-hover: 0 18px 44px rgba(15, 35, 66, 0.1), 0 4px 12px rgba(15, 35, 66, 0.04);
+  /* Apple Light Mode Palette — Crisp Hairline Borders & Layered Depth */
+  --bg-canvas: #eef2f7;
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-bg-strong: rgba(255, 255, 255, 0.98);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.78);
+  --surface-border: rgba(15, 23, 42, 0.10);
+  --surface-border-strong: rgba(15, 23, 42, 0.15);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --shadow-glass: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-glass-hover: 0 2px 6px rgba(15, 23, 42, 0.06), 0 14px 32px rgba(15, 23, 42, 0.09);
   --shadow-pill: 0 6px 20px rgba(0, 113, 227, 0.22);
 
   /* Typography */
@@ -77,17 +79,16 @@ body {
   overflow-x: clip;
 }
 
-/* Ambient Apple-like Liquid Mesh Canvas */
+/* Ambient Canvas — Subtle Cool Tone so White Cards Pop Clearly */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(ellipse 65% 55% at 12% 8%, rgba(125, 211, 252, 0.45), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 88% 12%, rgba(167, 139, 250, 0.28), transparent 58%),
-    radial-gradient(ellipse 55% 55% at 50% 95%, rgba(110, 231, 183, 0.28), transparent 60%),
-    linear-gradient(180deg, #f3f8ff 0%, #eaf2fb 50%, #f5f7fc 100%);
+    radial-gradient(ellipse 65% 55% at 12% 8%, rgba(125, 211, 252, 0.32), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 88% 12%, rgba(147, 197, 253, 0.24), transparent 58%),
+    linear-gradient(180deg, #eff3f8 0%, #e6ecf4 55%, #edf1f7 100%);
   pointer-events: none;
 }
 
@@ -117,22 +118,24 @@ a:focus-visible,
   box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.28);
 }
 
-/* Liquid Glass Surface — No Visible Borders */
+/* Crisp Layered Surface with Hairline Border */
 .glass-panel {
   background: var(--glass-bg);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass), var(--glass-specular);
-  transition: transform 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background 0.22s ease, border-color 0.22s ease;
   min-width: 0;
   max-width: 100%;
 }
 
 .glass-panel-strong {
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(32px) saturate(200%);
-  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  border: 1px solid var(--surface-border-strong);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-glass), var(--glass-specular);
   min-width: 0;
@@ -140,20 +143,22 @@ a:focus-visible,
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  background: #ffffff;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 8px 26px rgba(15, 35, 66, 0.055), inset 0 1px 1px rgba(255, 255, 255, 0.9);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.045), 0 6px 18px rgba(15, 23, 42, 0.045);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
 .glass-card:hover {
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: var(--shadow-glass-hover), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+  background: #ffffff;
+  border-color: rgba(0, 113, 227, 0.24);
+  box-shadow: var(--shadow-glass-hover);
 }
 
 /* Apple.com Button System — Clean Flat Solid & Hairline Pills */
@@ -737,9 +742,10 @@ a:focus-visible,
   right: 0;
   z-index: 2400;
   width: 100%;
-  background: rgba(251, 252, 255, 0.78);
-  backdrop-filter: blur(28px) saturate(195%);
-  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  background: rgba(255, 255, 255, 0.88);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.09);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   transition: background 0.32s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.32s ease;
 }
 
@@ -1564,27 +1570,27 @@ a:focus-visible,
 }
 
 .glass-table tbody td {
-  background: rgba(255, 255, 255, 0.72);
+  background: #ffffff;
   padding: 14px;
   font-size: 13.5px;
   vertical-align: middle;
-  border-top: 1px solid rgba(15, 35, 66, 0.06);
-  border-bottom: 1px solid rgba(15, 35, 66, 0.06);
+  border-top: 1px solid rgba(15, 23, 42, 0.10);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
   transition: background 0.18s ease, border-color 0.18s ease;
 }
 
 .glass-table tbody tr:hover td {
-  background: rgba(255, 255, 255, 0.96);
-  border-color: rgba(15, 35, 66, 0.11);
+  background: #f8fafc;
+  border-color: rgba(0, 113, 227, 0.22);
 }
 
 .glass-table tbody td:first-child {
-  border-left: 1px solid rgba(15, 35, 66, 0.06);
+  border-left: 1px solid rgba(15, 23, 42, 0.10);
   border-radius: 16px 0 0 16px;
 }
 
 .glass-table tbody td:last-child {
-  border-right: 1px solid rgba(15, 35, 66, 0.06);
+  border-right: 1px solid rgba(15, 23, 42, 0.10);
   border-radius: 0 16px 16px 0;
 }
 
@@ -1858,12 +1864,13 @@ a:focus-visible,
 }
 
 .mobile-order-card {
-  background: rgba(255, 255, 255, 0.7);
+  background: #ffffff;
   backdrop-filter: blur(20px) saturate(185%);
   -webkit-backdrop-filter: blur(20px) saturate(185%);
+  border: 1px solid var(--surface-border);
   border-radius: 20px;
   padding: 16px;
-  box-shadow: 0 6px 20px rgba(15, 35, 66, 0.055), inset 0 1px 1px rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px rgba(15, 23, 42, 0.045);
   display: flex;
   flex-direction: column;
   gap: 10px;
