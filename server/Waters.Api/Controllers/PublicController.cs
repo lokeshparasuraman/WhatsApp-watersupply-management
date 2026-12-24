@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 using Waters.Api.Data;
 using Waters.Api.Models;
 
@@ -9,10 +10,12 @@ namespace Waters.Api.Controllers;
 public sealed class PublicController : ControllerBase
 {
     private readonly IWatersRepository _repo;
+    private readonly NpgsqlDataSource _dataSource;
 
-    public PublicController(IWatersRepository repo)
+    public PublicController(IWatersRepository repo, NpgsqlDataSource dataSource)
     {
         _repo = repo;
+        _dataSource = dataSource;
     }
 
     [HttpGet("catalog")]
@@ -27,6 +30,41 @@ public sealed class PublicController : ControllerBase
         catch
         {
             // Fall back cleanly to standard catalog pricing if stock query fails
+        }
+
+        var zones = new List<object>();
+        try
+        {
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var zCmd = new NpgsqlCommand(
+                "SELECT area_name, pincode, delivery_fee, min_order_qty FROM service_zones WHERE active = TRUE ORDER BY area_name",
+                conn);
+            await using var reader = await zCmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                zones.Add(new
+                {
+                    area = reader.GetString(0),
+                    pincode = reader.GetString(1),
+                    deliveryFee = reader.GetDouble(2),
+                    minOrderQty = reader.GetInt32(3),
+                });
+            }
+        }
+        catch
+        {
+            // Fallback handled below
+        }
+
+        if (zones.Count == 0)
+        {
+            zones.AddRange(GeoHelper.ServiceLocations.Select(z => new
+            {
+                area = z.Area,
+                pincode = z.Pincode,
+                deliveryFee = 0.0,
+                minOrderQty = 1,
+            }));
         }
 
         double ResolvePrice(string canSize, string fallbackKeyword)
@@ -121,12 +159,6 @@ public sealed class PublicController : ControllerBase
                 inStock = ResolveAvailability("500ml"),
             },
         };
-
-        var zones = GeoHelper.ServiceLocations.Select(z => new
-        {
-            area = z.Area,
-            pincode = z.Pincode,
-        });
 
         return Ok(new { products, zones });
     }

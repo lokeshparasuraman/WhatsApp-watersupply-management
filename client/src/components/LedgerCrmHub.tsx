@@ -20,9 +20,10 @@ import {
 import { api } from '../api';
 import type { CustomerAddressRecord, CustomerRecord, LeadRecord, PaymentTransaction, SubscriptionRecord } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { ServiceZonesPanel } from './ServiceZonesPanel';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-type LedgerSubTab = 'cans' | 'finance' | 'subscriptions' | 'leads';
+type LedgerSubTab = 'cans' | 'finance' | 'subscriptions' | 'leads' | 'zones';
 
 interface LedgerCrmHubProps {
   initialSubTab?: string;
@@ -31,13 +32,13 @@ interface LedgerCrmHubProps {
 
 export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
   const [subTab, setSubTab] = useState<LedgerSubTab>(
-    initialSubTab && ['cans', 'finance', 'subscriptions', 'leads'].includes(initialSubTab)
+    initialSubTab && ['cans', 'finance', 'subscriptions', 'leads', 'zones'].includes(initialSubTab)
       ? (initialSubTab as LedgerSubTab)
       : 'cans'
   );
 
   useEffect(() => {
-    if (initialSubTab && ['cans', 'finance', 'subscriptions', 'leads'].includes(initialSubTab)) {
+    if (initialSubTab && ['cans', 'finance', 'subscriptions', 'leads', 'zones'].includes(initialSubTab)) {
       setSubTab(initialSubTab as LedgerSubTab);
     }
   }, [initialSubTab]);
@@ -239,9 +240,13 @@ export function LedgerCrmHub({ initialSubTab, onNotify }: LedgerCrmHubProps) {
             { id: 'finance', label: 'Reconciliation', icon: <Coins size={14} /> },
             { id: 'subscriptions', label: 'Subscriptions', icon: <CalendarSync size={14} /> },
             { id: 'leads', label: 'Field Leads', icon: <Users size={14} /> },
+            { id: 'zones', label: 'Service Zones', icon: <MapPin size={14} /> },
           ]}
         />
       </div>
+
+      {/* TAB 5: SERVICE ZONES */}
+      {subTab === 'zones' && <ServiceZonesPanel onNotify={onNotify} />}
 
       {/* TAB 1: CAN & DEPOSIT LEDGER */}
       {subTab === 'cans' && (

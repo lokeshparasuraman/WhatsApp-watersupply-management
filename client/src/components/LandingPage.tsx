@@ -14,13 +14,11 @@ import {
   Moon,
   PackageCheck,
   Plus,
-  RefreshCw,
   Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Sun,
-  Truck,
   X,
 } from 'lucide-react';
 import '../landing.css';
@@ -174,19 +172,6 @@ const DELIVERY_SLOTS = [
   { value: '11:00 AM - 01:00 PM', label: '11:00 AM – 01:00 PM (Midday)' },
   { value: '02:00 PM - 04:00 PM', label: '02:00 PM – 04:00 PM (Afternoon)' },
   { value: '04:00 PM - 06:00 PM', label: '04:00 PM – 06:00 PM (Evening)' },
-];
-
-const PURIFICATION_STAGES = [
-  'Dual-Media Sand Filtration',
-  'Activated Coconut Carbon',
-  'Micron Sediment Barrier',
-  'High-Recovery RO Membrane',
-  'Ca²⁺ & Mg²⁺ Mineral Balance',
-  'pH 7.4 Alkaline Stabilization',
-  'UV-C 254 nm Sterilization',
-  'Micro-Ozone Polishing',
-  '70°C Automated Jar Sanitization',
-  'Contactless Tamper-Proof Seal',
 ];
 
 const TRACK_STEPS: Array<{ key: OrderStatus; label: string }> = [
@@ -531,7 +516,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               Products
             </button>
             <button type="button" className="lp-nav-link" onClick={() => scrollToSection('purification')}>
-              Purification
+              Quality
             </button>
             <button type="button" className="lp-nav-link" onClick={() => scrollToSection('subscriptions')}>
               Auto-Refill
@@ -623,8 +608,8 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               <div className="apple-fs-pane">
                 {[
                   { label: 'Products', id: 'lineup' },
-                  { label: 'Purification', id: 'purification' },
-                  { label: 'Auto-Refill', id: 'subscriptions' },
+                  { label: 'Quality', id: 'purification' },
+                  { label: 'Delivery Plans', id: 'subscriptions' },
                   { label: 'Business', id: 'enterprise' },
                   { label: 'Track Order', id: 'track' },
                 ].map((item, idx) => (
@@ -958,124 +943,55 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Apple Bento Grid — 10-Stage Purification & Quality Architecture */}
+      {/* Quality & Safety Section — Clean, Simple & Minimal */}
       <section id="purification" className="lp-section lp-section-alt">
         <div className="lp-container">
           <div className="lp-section-head">
             <div>
-              <h2 className="lp-section-title">Quality & Purification</h2>
+              <h2 className="lp-section-title">Water Quality</h2>
               <p className="lp-section-sub">
-                10-stage RO, UV, and ozonation with batch testing before dispatch.
+                Tested daily for safety, balance, and clean taste.
               </p>
             </div>
           </div>
 
-          <div className="lp-bento-grid">
-            <div className="lp-bento-card lp-bento-span-7">
-              <div>
-                <div className="lp-bento-eyebrow">10-Stage Process</div>
-                <h3 className="lp-bento-title">Filtration & Mineral Balance</h3>
-                <p className="lp-bento-text">
-                  Removes impurities and retains essential calcium and magnesium for clean everyday drinking water.
-                </p>
-              </div>
-              <div className="lp-stage-chips">
-                {PURIFICATION_STAGES.map((stage, idx) => (
-                  <span key={stage} className="lp-stage-chip">
-                    <span className="lp-stage-num">{idx + 1}</span>
-                    <span>{stage}</span>
-                  </span>
-                ))}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+              gap: 18,
+            }}
+          >
+            <div className="lp-bento-card" style={{ padding: 24 }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--accent-blue)' }}>65–95 mg/L</div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>Balanced TDS</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                Essential minerals retained for smooth everyday taste.
               </div>
             </div>
 
-            <div className="lp-bento-card lp-bento-span-5">
-              <div>
-                <div className="lp-bento-eyebrow">Batch Quality Standard</div>
-                <h3 className="lp-bento-title">Every batch verified before dispatch.</h3>
-                <p className="lp-bento-text">
-                  Batch numbers, best-before dates, and TDS readings are logged digitally into our depot ledger at Goods
-                  Receipt before a single jar enters delivery vans.
-                </p>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div className="glass-card" style={{ padding: 16 }}>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent-blue)' }}>65–95</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>TDS (mg/L) Target</div>
-                </div>
-                <div className="glass-card" style={{ padding: 16 }}>
-                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent-mint)' }}>0.00</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Coliform / Heavy Metals</div>
-                </div>
-                <div className="glass-card" style={{ padding: 16 }}>
-                  <div style={{ fontSize: 22, fontWeight: 700 }}>7.2–7.6</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Balanced pH Range</div>
-                </div>
-                <div className="glass-card" style={{ padding: 16 }}>
-                  <div style={{ fontSize: 22, fontWeight: 700 }}>70°C</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>Thermal Jar Wash</div>
-                </div>
+            <div className="lp-bento-card" style={{ padding: 24 }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--accent-blue)' }}>7.2–7.6</div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>pH Level</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                Checked on every batch before filling.
               </div>
             </div>
 
-            <div className="lp-bento-card lp-bento-span-6">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 12,
-                    background: 'rgba(22, 163, 74, 0.12)',
-                    color: '#16a34a',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <RefreshCw size={20} />
-                </div>
-                <div>
-                  <div className="lp-bento-eyebrow" style={{ color: '#16a34a' }}>
-                    Closed-Loop Sustainability
-                  </div>
-                  <h3 style={{ fontSize: 21, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                    Zero-sticker jars. Transparent empty exchange.
-                  </h3>
-                </div>
+            <div className="lp-bento-card" style={{ padding: 24 }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--accent-blue)' }}>RO + UV</div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>Purified & Ozonized</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                Hygienic plant filtration and washed jars.
               </div>
-              <p className="lp-bento-text" style={{ marginTop: 0 }}>
-                Because our returnable 20 L and 10 L jars carry zero paper or adhesive brand stickers, there is no glue
-                residue during high-temperature sanitization — and every jar is optically inspected before sealing.
-              </p>
             </div>
 
-            <div className="lp-bento-card lp-bento-span-6">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div
-                  style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 12,
-                    background: 'rgba(0, 113, 227, 0.12)',
-                    color: 'var(--accent-blue)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Truck size={20} />
-                </div>
-                <div>
-                  <div className="lp-bento-eyebrow">Precision Dispatch</div>
-                  <h3 style={{ fontSize: 21, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                    Route-optimized delivery with WhatsApp alerts.
-                  </h3>
-                </div>
+            <div className="lp-bento-card" style={{ padding: 24 }}>
+              <div style={{ fontSize: 28, fontWeight: 700, color: 'var(--accent-blue)' }}>Sealed</div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>Tamper-Evident Caps</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                Direct doorstep delivery in clean unbranded jars.
               </div>
-              <p className="lp-bento-text" style={{ marginTop: 0 }}>
-                Orders automatically route to the nearest neighborhood delivery partner with instant digital invoices,
-                UPI or Cash on Delivery flexibility, and live status updates at every milestone.
-              </p>
             </div>
           </div>
         </div>
@@ -1447,10 +1363,8 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
       <footer className="lp-footer">
         <div className="lp-container">
           <p className="lp-footer-note">
-            1. All packaged drinking water vessels undergo automated 10-stage RO + UV-C + Ozonation treatment and 70°C
-            thermal jar sanitization prior to contactless sealing. Returnable 20 L and 10 L polycarbonate jars operate
-            on a zero-label closed-loop exchange program. Same-day 2-hour delivery slots apply across active service
-            pincodes.
+            Packaged drinking water supplied in sanitized jars and sealed cases with same-day delivery across active
+            service areas.
           </p>
 
           <div className="lp-footer-cols">
@@ -1494,7 +1408,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               <div className="lp-footer-heading">Quality & Plans</div>
               <div className="lp-footer-links">
                 <button type="button" className="lp-footer-link" onClick={() => scrollToSection('purification')}>
-                  10-Stage Purification
+                  Water Quality
                 </button>
                 <button type="button" className="lp-footer-link" onClick={() => scrollToSection('subscriptions')}>
                   Auto-Refill Subscriptions

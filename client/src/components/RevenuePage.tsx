@@ -14,6 +14,7 @@ import {
 import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { DailyExpensesPanel } from './DailyExpensesPanel';
 
 interface RevenuePageProps {
   initialPeriod?: string;
@@ -484,6 +485,8 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
           )}
         </div>
       </div>
+
+      <DailyExpensesPanel onNotify={onNotify} />
     </div>
   );
 }

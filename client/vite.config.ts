@@ -22,7 +22,7 @@ export default defineConfig({
     port: 5000,
     proxy: {
       '/api': {
-        target: 'http://localhost:4000',
+        target: 'http://127.0.0.1:4000',
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (_err, _req, res) => {
@@ -34,17 +34,22 @@ export default defineConfig({
         },
       },
       '/hubs': {
-        target: 'http://localhost:4000',
+        target: 'http://127.0.0.1:4000',
         changeOrigin: true,
         ws: true,
         configure: (proxy) => {
           proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
             socket.on('error', () => {});
           });
+          proxy.on('open', (proxySocket) => {
+            proxySocket.on('error', () => {});
+          });
           proxy.on('error', (_err, _req, res) => {
             if (res && 'writeHead' in res && !res.headersSent) {
               res.writeHead(503);
               res.end();
+            } else if (res && 'destroy' in res) {
+              res.destroy();
             }
           });
         },

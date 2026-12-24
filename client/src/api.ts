@@ -467,6 +467,84 @@ export const api = {
     }>('/api/finance/reconciliation');
   },
 
+  getExpenses(month?: string) {
+    const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    return request<{
+      month: string;
+      summary: {
+        monthRevenue: number;
+        monthProcurement: number;
+        totalExpenses: number;
+        netProfit: number;
+      };
+      byCategory: Array<{ category: string; amount: number }>;
+      items: Array<{
+        id: number;
+        expense_date: string;
+        category: string;
+        amount: number;
+        notes: string;
+        created_at: string;
+      }>;
+    }>(`/api/finance/expenses${qs}`);
+  },
+
+  createExpense(payload: { expenseDate: string; category: string; amount: number; notes?: string }) {
+    return request<{ id: number }>('/api/finance/expenses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteExpense(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/finance/expenses/${id}`, { method: 'DELETE' });
+  },
+
+  getZones(activeOnly = false) {
+    return request<{
+      data: Array<{
+        id: number;
+        area_name: string;
+        pincode: string;
+        delivery_fee: number;
+        min_order_qty: number;
+        lat: number;
+        lng: number;
+        active: boolean;
+      }>;
+    }>(`/api/zones?activeOnly=${activeOnly}`);
+  },
+
+  createZone(payload: { areaName: string; pincode: string; deliveryFee: number; minOrderQty: number }) {
+    return request<{ id: number }>('/api/zones', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleZone(id: number) {
+    return request<{ id: number; active: boolean }>(`/api/zones/${id}/toggle`, { method: 'PATCH' });
+  },
+
+  deleteZone(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/zones/${id}`, { method: 'DELETE' });
+  },
+
+  getCustomerCanLedger(customerId: number) {
+    return request<{
+      data: Array<{
+        id: number;
+        event_type: string;
+        cans_delta: number;
+        deposit_delta: number;
+        balance_after: number;
+        notes: string;
+        created_at: string;
+        order_code: string | null;
+      }>;
+    }>(`/api/customers/${customerId}/can-ledger`);
+  },
+
   getForecast() {
     return request<{
       areaForecast: Array<{
