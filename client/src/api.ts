@@ -397,18 +397,52 @@ export const api = {
     }>('/api/public/catalog');
   },
 
-  lookupPincode(pincode: string) {
-    return request<{
-      pincode: string;
-      area: string;
-      city: string;
-      state: string;
-      areas: string[];
-      serviceable: boolean;
-      deliveryFee: number;
-      minOrderQty: number;
-      source: string;
-    }>(`/api/public/pincode/${encodeURIComponent(pincode)}`);
+  async lookupPincode(pincode: string) {
+    const clean = pincode.replace(/\D/g, '').slice(0, 6);
+    try {
+      return await request<{
+        pincode: string;
+        area: string;
+        city: string;
+        state: string;
+        areas: string[];
+        serviceable: boolean;
+        deliveryFee: number;
+        minOrderQty: number;
+        source: string;
+      }>(`/api/public/pincode/${encodeURIComponent(clean)}`);
+    } catch {
+      // Seamless direct fallback to free India Post API if backend route is unavailable
+      const resp = await fetch(`https://api.postalpincode.in/pincode/${encodeURIComponent(clean)}`);
+      if (!resp.ok) throw new Error('Pincode lookup unavailable');
+      const json = (await resp.json()) as Array<{
+        Status?: string;
+        PostOffice?: Array<{ Name?: string; District?: string; State?: string; BranchType?: string }>;
+      }>;
+      const first = json?.[0];
+      const list = first?.PostOffice ?? [];
+      if (first?.Status !== 'Success' || list.length === 0) {
+        throw new Error('Pincode not found');
+      }
+      const mainPo = list.find(
+        (po) => po.BranchType?.includes('Sub Post Office') || po.BranchType?.includes('Head Post Office')
+      );
+      const primary = (mainPo?.Name || list[0]?.Name || list[0]?.District || '').trim();
+      const uniqueAreas = Array.from(
+        new Set([primary, ...list.map((p) => (p.Name || '').trim())].filter(Boolean))
+      ).slice(0, 12);
+      return {
+        pincode: clean,
+        area: primary,
+        city: (list[0]?.District || '').trim(),
+        state: (list[0]?.State || '').trim(),
+        areas: uniqueAreas,
+        serviceable: true,
+        deliveryFee: 0,
+        minOrderQty: 1,
+        source: 'indiapost',
+      };
+    }
   },
 
   trackPublicOrder(phone: string, code?: string) {

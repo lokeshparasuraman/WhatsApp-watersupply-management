@@ -305,6 +305,25 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
     };
   }, [zonePinDraft, zoneModalOpen]);
 
+  // Auto-fill Area / Place Name in Checkout Drawer whenever a 6-digit pincode is entered
+  useEffect(() => {
+    const cleanPin = pincode.replace(/\D/g, '');
+    if (cleanPin.length !== 6) return;
+    let cancelled = false;
+    api
+      .lookupPincode(cleanPin)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.area) setAreaName(res.area);
+      })
+      .catch(() => {
+        // Keep manual input intact if lookup fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pincode]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 4200);
@@ -1906,17 +1925,21 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                         <div className="modal-two-col">
                           <input
                             className="glass-input"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            pattern="[0-9]{6}"
                             required
-                            placeholder="Area / Locality"
-                            value={areaName}
-                            onChange={(e) => setAreaName(e.target.value)}
+                            placeholder="Pincode (6 digits)"
+                            value={pincode}
+                            onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                           />
                           <input
                             className="glass-input"
                             required
-                            placeholder="Pincode"
-                            value={pincode}
-                            onChange={(e) => setPincode(e.target.value)}
+                            placeholder="Area / Locality (auto-filled)"
+                            value={areaName}
+                            onChange={(e) => setAreaName(e.target.value)}
                           />
                         </div>
 

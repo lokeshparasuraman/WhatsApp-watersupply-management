@@ -287,6 +287,7 @@ public sealed class PublicController : ControllerBase
                     poArr.ValueKind == JsonValueKind.Array &&
                     poArr.GetArrayLength() > 0)
                 {
+                    var primaryTown = string.Empty;
                     var areas = new List<string>();
                     var city = string.Empty;
                     var state = string.Empty;
@@ -294,22 +295,40 @@ public sealed class PublicController : ControllerBase
                     foreach (var po in poArr.EnumerateArray())
                     {
                         var name = po.TryGetProperty("Name", out var nEl) ? (nEl.GetString() ?? string.Empty).Trim() : string.Empty;
-                        if (!string.IsNullOrEmpty(name) && !areas.Contains(name, StringComparer.OrdinalIgnoreCase))
-                            areas.Add(name);
+                        var branchType = po.TryGetProperty("BranchType", out var btEl) ? (btEl.GetString() ?? string.Empty).Trim() : string.Empty;
+
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            if (string.IsNullOrEmpty(primaryTown) &&
+                                (branchType.Contains("Sub Post Office", StringComparison.OrdinalIgnoreCase) ||
+                                 branchType.Contains("Head Post Office", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                primaryTown = name;
+                            }
+                            if (!areas.Contains(name, StringComparer.OrdinalIgnoreCase))
+                                areas.Add(name);
+                        }
                         if (string.IsNullOrEmpty(city) && po.TryGetProperty("District", out var dEl))
                             city = (dEl.GetString() ?? string.Empty).Trim();
                         if (string.IsNullOrEmpty(state) && po.TryGetProperty("State", out var sEl))
                             state = (sEl.GetString() ?? string.Empty).Trim();
                     }
 
-                    var primaryArea = areas.Count > 0 ? areas[0] : city;
+                    // Put the main town (Sub/Head Post Office) first instead of random alphabetical branch
+                    if (!string.IsNullOrEmpty(primaryTown))
+                    {
+                        areas.RemoveAll(a => string.Equals(a, primaryTown, StringComparison.OrdinalIgnoreCase));
+                        areas.Insert(0, primaryTown);
+                    }
+
+                    var primaryArea = !string.IsNullOrEmpty(primaryTown) ? primaryTown : (areas.Count > 0 ? areas[0] : city);
                     var apiPayload = new
                     {
                         pincode = clean,
                         area = primaryArea,
                         city,
                         state,
-                        areas = areas.Take(10).ToArray(),
+                        areas = areas.Take(12).ToArray(),
                         serviceable,
                         deliveryFee,
                         minOrderQty,

@@ -71,6 +71,24 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
     };
   }, [phone]);
 
+  useEffect(() => {
+    const cleanPin = pincode.replace(/\D/g, '');
+    if (cleanPin.length !== 6) return;
+    let cancelled = false;
+    api
+      .lookupPincode(cleanPin)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.area) setAreaName(res.area);
+      })
+      .catch(() => {
+        // Keep manual input intact
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pincode]);
+
   const handlePhoneChange = (raw: string) => {
     let digits = raw.replace(/\D/g, '');
     if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(2);
@@ -293,17 +311,20 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
           <div className="modal-pair-row">
             <input
               className="glass-input"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
               required
-              placeholder="Area Name"
-              value={areaName}
-              onChange={(e) => setAreaName(e.target.value)}
+              placeholder="Pincode (6 digits)"
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
             />
             <input
               className="glass-input"
               required
-              placeholder="Pincode"
-              value={pincode}
-              onChange={(e) => setPincode(e.target.value)}
+              placeholder="Area Name (auto-filled)"
+              value={areaName}
+              onChange={(e) => setAreaName(e.target.value)}
             />
           </div>
 
