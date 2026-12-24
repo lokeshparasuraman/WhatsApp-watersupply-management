@@ -36,14 +36,15 @@
 }
 
 .lp-nav {
-  max-width: 1180px;
+  width: 100%;
+  max-width: 1200px;
   height: 48px;
   margin: 0 auto;
-  padding: 0 22px;
+  padding: 0 clamp(16px, 3vw, 28px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: clamp(10px, 2vw, 20px);
 }
 
 .lp-brand {
@@ -459,7 +460,8 @@
 
 /* Section Container */
 .lp-section {
-  padding: 84px 22px;
+  padding: clamp(52px, 7vw, 92px) clamp(16px, 3vw, 28px);
+  scroll-margin-top: 60px;
 }
 
 .lp-section-alt {
@@ -471,7 +473,8 @@
 }
 
 .lp-container {
-  max-width: 1180px;
+  width: 100%;
+  max-width: 1200px;
   margin: 0 auto;
 }
 
@@ -509,72 +512,69 @@
   color: #a1a1a6;
 }
 
-/* Category Filter Bar (Unbranded Product Types — Inspired by Reference Layout, Styled like Apple.com) */
-.lp-filter-bar {
+/* Apple.com Filter Bar Shell — Sliding Pill on Desktop, Aligned Dropdown Sheet on Mobile */
+.lp-filter-shell {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  overflow-x: auto;
-  padding: 4px 2px 14px;
-  margin-bottom: 24px;
-  scrollbar-width: none;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 28px;
 }
 
-.lp-filter-bar::-webkit-scrollbar {
-  display: none;
+.lp-filter-control-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lp-filter-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .lp-filter-label {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: #6e6e73;
-  margin-right: 6px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 [data-theme='dark'] .lp-filter-label {
   color: #86868b;
 }
 
-.lp-filter-pill {
-  padding: 9px 20px;
-  border-radius: 980px;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  background: #ffffff;
-  color: #1d1d1f;
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  white-space: nowrap;
-  transition: all 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
-}
-
-.lp-filter-pill:hover {
-  border-color: rgba(0, 113, 227, 0.45);
-  color: #0071e3;
-}
-
-.lp-filter-pill.active {
-  background: #1d1d1f;
-  color: #ffffff;
-  border-color: #1d1d1f;
-}
-
-[data-theme='dark'] .lp-filter-pill {
-  background: #161618;
-  color: #f5f5f7;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-[data-theme='dark'] .lp-filter-pill:hover {
-  border-color: #2997ff;
-  color: #2997ff;
-}
-
-[data-theme='dark'] .lp-filter-pill.active {
-  background: #f5f5f7;
-  color: #000000;
-  border-color: #f5f5f7;
+@media (max-width: 680px) {
+  .lp-filter-shell {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+  .lp-filter-control-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+  }
+  .lp-filter-control-group .apple-pill-popup-wrap,
+  .lp-filter-control-group .apple-pill-popup-trigger {
+    width: 100%;
+  }
+  .lp-filter-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .lp-filter-shortcuts .btn {
+    width: 100%;
+  }
 }
 
 /* Product Showcase Grid (Reference Card Geometry + Apple Studio Finish) */
@@ -1024,9 +1024,10 @@
 
 /* Apple Pro Dark Enterprise Section */
 .lp-pro-section {
-  padding: 84px 22px;
+  padding: clamp(56px, 7vw, 92px) clamp(16px, 3vw, 28px);
   background: #090b10;
   color: #f5f5f7;
+  scroll-margin-top: 60px;
 }
 
 .lp-pro-grid {
@@ -1282,11 +1283,12 @@
   border-top-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Responsive Breakpoints */
-@media (max-width: 980px) {
+/* Apple.com Responsive Breakpoints: Wide Desktop → Laptop → Tablet → Phone */
+@media (max-width: 1024px) {
   .lp-product-grid,
   .lp-plans-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
   }
   .lp-bento-span-7,
   .lp-bento-span-5,
@@ -1295,6 +1297,7 @@
   }
   .lp-pro-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
   .lp-nav-links {
     display: none;
@@ -1302,21 +1305,87 @@
   .lp-mobile-menu-btn {
     display: inline-flex;
   }
+  .lp-hero-stage {
+    padding: 28px 20px 22px;
+  }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 640px) {
   .lp-hero {
-    padding: 46px 16px 40px;
+    padding: 40px 16px 36px;
+  }
+  .lp-hero-ctas {
+    width: 100%;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .lp-cta-primary,
+  .lp-cta-secondary {
+    width: 100%;
+    max-width: 340px;
+    padding: 13px 20px;
+    font-size: 15px;
+  }
+  .lp-hero-stage {
+    margin-top: 30px;
+    padding: 20px 14px 18px;
+    border-radius: 24px;
   }
   .lp-hero-vessels {
     gap: 8px;
   }
+  .lp-hero-vessel-img {
+    height: 118px;
+  }
+  .lp-hero-vessel-img-wrap {
+    padding: 8px 4px;
+    border-radius: 14px;
+  }
+  .lp-hero-vessel-cap {
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .lp-hero-vessel-sub {
+    font-size: 10.5px;
+  }
   .lp-hero-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+    margin-top: 20px;
+    padding-top: 16px;
+  }
+  .lp-metric-val {
+    font-size: 18px;
+  }
+  .lp-section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 22px;
   }
   .lp-product-grid,
   .lp-plans-grid {
     grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .lp-product-stage {
+    min-height: 276px;
+    padding: 22px 18px 18px;
+  }
+  .lp-product-img {
+    max-width: 185px;
+    height: 220px;
+  }
+  .lp-product-footer {
+    flex-wrap: wrap;
+  }
+  .lp-bento-card {
+    padding: 22px 18px;
+    border-radius: 22px;
+  }
+  .lp-track-card,
+  .lp-pro-form-card {
+    padding: 22px 16px;
+    border-radius: 22px;
   }
   .lp-track-form {
     grid-template-columns: minmax(0, 1fr);
@@ -1324,13 +1393,38 @@
   .lp-stepper-track {
     grid-template-columns: minmax(0, 1fr);
   }
+  .lp-footer {
+    padding: 36px 16px 28px;
+  }
   .lp-footer-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+  .lp-footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
   .lp-zone-pill-text {
-    max-width: 96px;
+    max-width: 82px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 390px) {
+  .lp-nav {
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .lp-zone-pill {
+    display: none;
+  }
+  .lp-hero-title {
+    font-size: 34px;
+  }
+  .lp-footer-cols {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

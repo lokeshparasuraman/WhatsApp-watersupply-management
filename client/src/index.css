@@ -750,10 +750,10 @@ a:focus-visible,
 
 .apple-globalnav {
   width: 100%;
-  max-width: 100%;
+  max-width: 1320px;
   height: 48px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(14px, 3vw, 28px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1410,12 +1410,12 @@ a:focus-visible,
   }
 }
 
-/* Main Page Container */
+/* Main Page Container — Apple Centered Alignment Across All Viewports */
 .page-container {
   max-width: 1320px;
   width: 100%;
   margin: 0 auto;
-  padding: 74px 20px 64px;
+  padding: 72px clamp(14px, 3vw, 28px) 64px;
   min-width: 0;
   overflow-x: clip;
 }
@@ -2724,5 +2724,17 @@ a:focus-visible,
   }
   .delivery-quick-actions .btn {
     width: 100%;
+  }
+}
+
+/* Tablet Portrait (681px–900px) — Balanced 2-Column Grids */
+@media (max-width: 900px) and (min-width: 681px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .delivery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 }

@@ -10,7 +10,6 @@ import {
   Clock,
   Droplets,
   MapPin,
-  Menu,
   Minus,
   Moon,
   PackageCheck,
@@ -31,6 +30,7 @@ import { STATUS_LABELS, type OrderStatus } from '../types';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useTheme } from '../hooks/useTheme';
 import { AppleSelect } from './AppleSelect';
+import { SlidingPillTabs } from './SlidingPillTabs';
 
 export interface StoreProduct {
   id: string;
@@ -586,84 +586,109 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
 
             <button
               type="button"
-              className="apple-theme-btn lp-mobile-menu-btn"
+              className={`apple-hamburger lp-mobile-menu-btn ${mobileNavOpen ? 'open' : ''}`}
               onClick={() => setMobileNavOpen((v) => !v)}
-              aria-label="Open menu"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileNavOpen}
             >
-              {mobileNavOpen ? <X size={16} /> : <Menu size={16} />}
+              <span className="apple-hamburger-line top" />
+              <span className="apple-hamburger-line bottom" />
             </button>
           </div>
         </nav>
       </header>
 
-      {/* Mobile Navigation Sheet */}
-      {mobileNavOpen &&
-        createPortal(
-          <div className="modal-backdrop" onClick={() => setMobileNavOpen(false)}>
-            <div
-              className="glass-panel-strong modal-content"
-              style={{ maxWidth: 420, padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}
-              onClick={(e) => e.stopPropagation()}
+      {/* Apple.com Full-Screen Roll-Down Curtain Mobile Menu */}
+      {createPortal(
+        <div className={`apple-fs-menu ${mobileNavOpen ? 'open' : ''}`} aria-hidden={!mobileNavOpen}>
+          <div className="apple-fs-menu-topbar">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 15 }}>
+              <span className="lp-brand-mark">
+                <Droplets size={13} strokeWidth={2.1} />
+              </span>
+              <span>Waters</span>
+            </span>
+            <button
+              type="button"
+              className="apple-fs-close-btn"
+              aria-label="Close menu"
+              onClick={() => setMobileNavOpen(false)}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <span style={{ fontSize: 16, fontWeight: 700 }}>Navigation</span>
-                <button type="button" className="apple-theme-btn" onClick={() => setMobileNavOpen(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              {[
-                { label: 'Explore Product Lineup', id: 'lineup' },
-                { label: '10-Stage Purification', id: 'purification' },
-                { label: 'Auto-Refill Plans', id: 'subscriptions' },
-                { label: 'Commercial & Enterprise', id: 'enterprise' },
-                { label: 'Track Your Order', id: 'track' },
-              ].map((item) => (
+              <X size={21} strokeWidth={1.7} />
+            </button>
+          </div>
+
+          <div className="apple-fs-viewport">
+            <div className="apple-fs-track">
+              <div className="apple-fs-pane">
+                {[
+                  { label: 'Products', id: 'lineup' },
+                  { label: 'Purification', id: 'purification' },
+                  { label: 'Auto-Refill', id: 'subscriptions' },
+                  { label: 'Business', id: 'enterprise' },
+                  { label: 'Track Order', id: 'track' },
+                ].map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="apple-fs-item"
+                    style={{ transitionDelay: mobileNavOpen ? `${50 + idx * 32}ms` : '0ms' }}
+                    onClick={() => scrollToSection(item.id)}
+                  >
+                    <span>{item.label}</span>
+                    <ChevronRight size={20} className="apple-fs-chevron" />
+                  </button>
+                ))}
+
+                <div className="apple-fs-eyebrow" style={{ marginTop: 26 }}>
+                  Delivery Zone & Portals
+                </div>
+
                 <button
-                  key={item.id}
                   type="button"
-                  className="btn btn-glass"
-                  style={{ justifyContent: 'space-between', width: '100%' }}
-                  onClick={() => scrollToSection(item.id)}
+                  className="apple-fs-subitem"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setZoneModalOpen(true);
+                  }}
                 >
-                  <span>{item.label}</span>
-                  <ChevronRight size={15} />
+                  Zone: {selectedZone.area} ({selectedZone.pincode})
                 </button>
-              ))}
-              <div
-                style={{
-                  borderTop: '1px solid rgba(128,128,128,0.16)',
-                  marginTop: 6,
-                  paddingTop: 12,
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 8,
-                }}
-              >
                 <button
                   type="button"
-                  className="btn btn-soft-blue btn-sm"
+                  className="apple-fs-subitem secondary"
                   onClick={() => {
                     setMobileNavOpen(false);
                     onNavigateRoute('/delivery');
                   }}
                 >
-                  Delivery Portal
+                  Delivery Partner Portal ↗
                 </button>
                 <button
                   type="button"
-                  className="btn btn-soft-blue btn-sm"
+                  className="apple-fs-subitem secondary"
                   onClick={() => {
                     setMobileNavOpen(false);
                     onNavigateRoute('/admin');
                   }}
                 >
-                  Owner Console
+                  Owner Command Console ↗
+                </button>
+                <button
+                  type="button"
+                  className="apple-fs-subitem secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 10 }}
+                  onClick={toggleTheme}
+                >
+                  {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+                  <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
                 </button>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* Apple Ribbon Announcement */}
       <div className="lp-ribbon">
@@ -798,42 +823,39 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             </button>
           </div>
 
-          {/* Unbranded Product Type Filter Bar */}
-          <div className="lp-filter-bar" role="tablist" aria-label="Filter by container type">
-            <span className="lp-filter-label">Filter by type</span>
-            {(
-              [
-                { id: 'all', label: 'All Products' },
-                { id: 'returnable', label: '20 L & 10 L Jars' },
-                { id: 'carry', label: '5 L Carry Jars' },
-                { id: 'cases', label: 'Bottle Cases' },
-              ] as Array<{ id: FilterCategory; label: string }>
-            ).map((tab) => (
+          {/* Apple.com Segmented "Filter by" Control (Slides on Desktop, Popup Sheet on Mobile) */}
+          <div className="lp-filter-shell">
+            <div className="lp-filter-control-group">
+              <span className="lp-filter-label">Filter by</span>
+              <SlidingPillTabs<FilterCategory>
+                ariaLabel="Filter by product type"
+                value={filter}
+                onChange={setFilter}
+                items={[
+                  { id: 'all', label: 'All Products', badge: products.length },
+                  { id: 'returnable', label: '20 L & 10 L Jars' },
+                  { id: 'carry', label: '5 L Carry Jars' },
+                  { id: 'cases', label: 'Bottle Cases' },
+                ]}
+              />
+            </div>
+
+            <div className="lp-filter-shortcuts">
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={filter === tab.id}
-                className={`lp-filter-pill ${filter === tab.id ? 'active' : ''}`}
-                onClick={() => setFilter(tab.id)}
+                className="btn btn-glass btn-sm"
+                onClick={() => scrollToSection('subscriptions')}
               >
-                {tab.label}
+                Subscription
               </button>
-            ))}
-            <button
-              type="button"
-              className="lp-filter-pill"
-              onClick={() => scrollToSection('subscriptions')}
-            >
-              Subscription
-            </button>
-            <button
-              type="button"
-              className="lp-filter-pill"
-              onClick={() => scrollToSection('enterprise')}
-            >
-              Commercial Bulk
-            </button>
+              <button
+                type="button"
+                className="btn btn-glass btn-sm"
+                onClick={() => scrollToSection('enterprise')}
+              >
+                Commercial Bulk
+              </button>
+            </div>
           </div>
 
           {/* Product Grid */}
