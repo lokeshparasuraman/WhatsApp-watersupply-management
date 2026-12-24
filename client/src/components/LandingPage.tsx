@@ -553,7 +553,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           <div className="lp-nav-utils">
             <button
               type="button"
-              className="lp-zone-pill"
+              className="lp-zone-pill lp-desktop-only-util"
               onClick={() => setZoneModalOpen(true)}
               title="Select delivery zone"
             >
@@ -563,7 +563,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
 
             <button
               type="button"
-              className="apple-theme-btn"
+              className="apple-theme-btn lp-desktop-only-util"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
@@ -573,7 +573,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
 
             <button
               type="button"
-              className="lp-bag-btn"
+              className="lp-bag-btn lp-desktop-only-util"
               onClick={() => {
                 setConfirmedOrders([]);
                 setBagOpen(true);
@@ -640,20 +640,55 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                   </button>
                 ))}
 
-                <div className="apple-fs-eyebrow" style={{ marginTop: 26 }}>
-                  Delivery Zone & Portals
+                <div className="apple-fs-eyebrow" style={{ marginTop: 22 }}>
+                  Order & Settings
                 </div>
 
                 <button
                   type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%', justifyContent: 'space-between', marginTop: 4, marginBottom: 10, padding: '12px 18px' }}
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setConfirmedOrders([]);
+                    setBagOpen(true);
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <ShoppingBag size={16} />
+                    <span>Order Water</span>
+                  </span>
+                  {totalBagUnits > 0 && (
+                    <span className="lp-bag-count">{totalBagUnits}</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   className="apple-fs-subitem"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
                   onClick={() => {
                     setMobileNavOpen(false);
                     setZoneModalOpen(true);
                   }}
                 >
-                  Zone: {selectedZone.area} ({selectedZone.pincode})
+                  <MapPin size={15} />
+                  <span>{selectedZone.area} ({selectedZone.pincode})</span>
                 </button>
+
+                <button
+                  type="button"
+                  className="apple-fs-subitem secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                  onClick={toggleTheme}
+                >
+                  {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+                  <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+                </button>
+
+                <div className="apple-fs-eyebrow" style={{ marginTop: 20 }}>
+                  Portals
+                </div>
                 <button
                   type="button"
                   className="apple-fs-subitem secondary"
@@ -662,7 +697,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     onNavigateRoute('/delivery');
                   }}
                 >
-                  Delivery Partner Portal ↗
+                  Delivery Partner
                 </button>
                 <button
                   type="button"
@@ -672,16 +707,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     onNavigateRoute('/admin');
                   }}
                 >
-                  Owner Command Console ↗
-                </button>
-                <button
-                  type="button"
-                  className="apple-fs-subitem secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 10 }}
-                  onClick={toggleTheme}
-                >
-                  {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-                  <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                  Owner Console
                 </button>
               </div>
             </div>
@@ -690,32 +716,15 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         document.body
       )}
 
-      {/* Apple Ribbon Announcement */}
-      <div className="lp-ribbon">
-        <span>
-          Delivering sanitized, label-free packaged drinking water in 2-hour windows across{' '}
-          <strong>{selectedZone.area}</strong> ({selectedZone.pincode}).
-        </span>
-        <button type="button" className="lp-ribbon-link" onClick={() => scrollToSection('lineup')}>
-          Shop the lineup ›
-        </button>
-      </div>
-
-      {/* Monumental Apple.com Hero Section */}
+      {/* Hero Section */}
       <section className="lp-hero">
         <div className="lp-hero-inner">
-          <div className="lp-eyebrow">
-            <Sparkles size={13} />
-            <span>10-Stage RO · UV-C · Ozonized · Mineral Balanced</span>
-          </div>
-
           <h1 className="lp-hero-title">
-            Pure water. <span className="lp-hero-title-accent">Perfected to the drop.</span>
+            Packaged <span className="lp-hero-title-accent">Drinking Water</span>
           </h1>
 
           <p className="lp-hero-subtitle">
-            Crystal-clear packaged drinking water in sanitized, unbranded food-grade containers. Engineered for purity,
-            balanced for taste, and delivered on schedule.
+            Clean, mineral-balanced drinking water in 20 L, 10 L, 5 L jars and bottle cases. Same-day doorstep delivery.
           </p>
 
           <div className="lp-hero-ctas">
@@ -728,11 +737,11 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 setBagOpen(true);
               }}
             >
-              <span>Order Water</span>
+              <span>Order Now</span>
               <ArrowRight size={17} />
             </button>
             <button type="button" className="lp-cta-secondary" onClick={() => scrollToSection('lineup')}>
-              <span>Explore Lineup</span>
+              <span>View Products</span>
               <ChevronRight size={17} />
             </button>
           </div>
@@ -786,19 +795,19 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             <div className="lp-hero-metrics">
               <div>
                 <div className="lp-metric-val">65–95 mg/L</div>
-                <div className="lp-metric-lbl">Balanced Mineral TDS</div>
+                <div className="lp-metric-lbl">TDS Level</div>
               </div>
               <div>
                 <div className="lp-metric-val">7.4 pH</div>
-                <div className="lp-metric-lbl">Natural Alkaline Taste</div>
+                <div className="lp-metric-lbl">Balanced pH</div>
               </div>
               <div>
-                <div className="lp-metric-val">100% Pure</div>
-                <div className="lp-metric-lbl">BPA-Free Unbranded Jars</div>
+                <div className="lp-metric-val">RO + UV</div>
+                <div className="lp-metric-lbl">Purification</div>
               </div>
               <div>
-                <div className="lp-metric-val">2-Hr Slots</div>
-                <div className="lp-metric-lbl">Live Route-AI Dispatch</div>
+                <div className="lp-metric-val">2-Hour</div>
+                <div className="lp-metric-lbl">Delivery Slots</div>
               </div>
             </div>
           </div>
@@ -810,9 +819,9 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         <div className="lp-container">
           <div className="lp-section-head">
             <div>
-              <h2 className="lp-section-title">Explore the lineup.</h2>
+              <h2 className="lp-section-title">Products</h2>
               <p className="lp-section-sub">
-                Every capacity for homes, kitchens, boardrooms, and events — zero brand stickers, pure transparency.
+                Choose jar or bottle size for home, office, or events.
               </p>
             </div>
             <button type="button" className="btn btn-glass" onClick={() => setZoneModalOpen(true)}>
@@ -954,10 +963,9 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         <div className="lp-container">
           <div className="lp-section-head">
             <div>
-              <h2 className="lp-section-title">Engineered for absolute purity.</h2>
+              <h2 className="lp-section-title">Quality & Purification</h2>
               <p className="lp-section-sub">
-                Every batch passes ten automated filtration, mineralization, and contactless sanitization stages before
-                leaving the plant.
+                10-stage RO, UV, and ozonation with batch testing before dispatch.
               </p>
             </div>
           </div>
@@ -965,11 +973,10 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           <div className="lp-bento-grid">
             <div className="lp-bento-card lp-bento-span-7">
               <div>
-                <div className="lp-bento-eyebrow">10-Stage Filtration Architecture</div>
-                <h3 className="lp-bento-title">Molecular clarity. Essential minerals retained.</h3>
+                <div className="lp-bento-eyebrow">10-Stage Process</div>
+                <h3 className="lp-bento-title">Filtration & Mineral Balance</h3>
                 <p className="lp-bento-text">
-                  Unlike flat distilled water, our multi-barrier RO system removes dissolved heavy metals, microplastics,
-                  and pathogens while re-balancing natural calcium and magnesium electrolytes for a crisp, clean finish.
+                  Removes impurities and retains essential calcium and magnesium for clean everyday drinking water.
                 </p>
               </div>
               <div className="lp-stage-chips">
@@ -1079,9 +1086,9 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         <div className="lp-container">
           <div className="lp-section-head">
             <div>
-              <h2 className="lp-section-title">Never run dry. Auto-Refill.</h2>
+              <h2 className="lp-section-title">Scheduled Delivery</h2>
               <p className="lp-section-sub">
-                Schedule recurring doorstep jar swaps on autopilot. Pause or adjust anytime with zero lock-in.
+                Regular jar refills for homes and offices. Pause or update anytime.
               </p>
             </div>
           </div>
@@ -1170,7 +1177,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           <div>
             <div className="lp-eyebrow" style={{ color: '#38bdf8' }}>
               <Building2 size={14} />
-              <span>Commercial & Enterprise Hydration</span>
+              <span>Business Supply</span>
             </div>
             <h2
               style={{
@@ -1181,11 +1188,11 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 color: '#ffffff',
               }}
             >
-              Built for offices, campuses, hospitality, and events.
+              Offices, hotels, clinics, and events.
             </h2>
             <p style={{ fontSize: 17, lineHeight: 1.55, color: '#a1a1a6', marginTop: 16, maxWidth: 540 }}>
-              Scale clean drinking water across multiple floors or venues with dedicated route vans, unbranded
-              boardroom bottle cases, automated empty-jar tracking, and consolidated GST invoicing.
+              Bulk 20 L jars and sealed bottle cases with scheduled delivery, empty jar exchange, and monthly GST
+              billing.
             </p>
 
             <div

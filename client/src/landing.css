@@ -1299,7 +1299,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
   }
-  .lp-nav-links {
+  .lp-nav-links,
+  .lp-desktop-only-util {
     display: none;
   }
   .lp-mobile-menu-btn {
