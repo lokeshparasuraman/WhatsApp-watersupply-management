@@ -427,28 +427,30 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
           {!data || data.skuBreakdown.length === 0 ? (
             <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: 14 }}>No product sales yet.</div>
           ) : (
-            <table className="glass-table" style={{ minWidth: 420 }}>
-              <thead>
-                <tr>
-                  <th>SKU / Pack</th>
-                  <th>Orders</th>
-                  <th>Cans Sold</th>
-                  <th>Revenue</th>
-                  <th>Share</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.skuBreakdown.map((sku) => (
-                  <tr key={sku.label}>
-                    <td style={{ fontWeight: 700 }}>{sku.label}</td>
-                    <td>{sku.orders}</td>
-                    <td><span className="pill pill-home">{sku.cans} units</span></td>
-                    <td style={{ fontWeight: 700 }}>₹{sku.revenue.toLocaleString('en-IN')}</td>
-                    <td><span className="pill pill-delivered">{sku.sharePct}%</span></td>
+            <div className="responsive-table-scroll">
+              <table className="glass-table" style={{ minWidth: 420 }}>
+                <thead>
+                  <tr>
+                    <th>SKU / Pack</th>
+                    <th>Orders</th>
+                    <th>Cans Sold</th>
+                    <th>Revenue</th>
+                    <th>Share</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.skuBreakdown.map((sku) => (
+                    <tr key={sku.label}>
+                      <td style={{ fontWeight: 700 }}>{sku.label}</td>
+                      <td>{sku.orders}</td>
+                      <td><span className="pill pill-home">{sku.cans} units</span></td>
+                      <td style={{ fontWeight: 700 }}>₹{sku.revenue.toLocaleString('en-IN')}</td>
+                      <td><span className="pill pill-delivered">{sku.sharePct}%</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
@@ -460,28 +462,30 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
           {!data || data.topZones.length === 0 ? (
             <div style={{ color: 'var(--text-secondary)', fontSize: 13, padding: 14 }}>No zone data yet.</div>
           ) : (
-            <table className="glass-table" style={{ minWidth: 420 }}>
-              <thead>
-                <tr>
-                  <th>Zone / Area</th>
-                  <th>Pincode</th>
-                  <th>Orders</th>
-                  <th>Cans</th>
-                  <th>Revenue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.topZones.map((z) => (
-                  <tr key={z.areaName}>
-                    <td style={{ fontWeight: 700 }}>{z.areaName}</td>
-                    <td style={{ color: 'var(--text-muted)' }}>{z.pincode}</td>
-                    <td>{z.orders}</td>
-                    <td><span className="pill pill-in_transit">{z.cans}</span></td>
-                    <td style={{ fontWeight: 700 }}>₹{z.revenue.toLocaleString('en-IN')}</td>
+            <div className="responsive-table-scroll">
+              <table className="glass-table" style={{ minWidth: 420 }}>
+                <thead>
+                  <tr>
+                    <th>Zone / Area</th>
+                    <th>Pincode</th>
+                    <th>Orders</th>
+                    <th>Cans</th>
+                    <th>Revenue</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.topZones.map((z) => (
+                    <tr key={z.areaName}>
+                      <td style={{ fontWeight: 700 }}>{z.areaName}</td>
+                      <td style={{ color: 'var(--text-muted)' }}>{z.pincode}</td>
+                      <td>{z.orders}</td>
+                      <td><span className="pill pill-in_transit">{z.cans}</span></td>
+                      <td style={{ fontWeight: 700 }}>₹{z.revenue.toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>

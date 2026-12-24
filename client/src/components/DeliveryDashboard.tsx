@@ -364,8 +364,8 @@ export function DeliveryDashboard({
       </div>
 
       {/* Partner Quick Action Bar (Start Shift / Open Multi-Stop Route / Zone Summary) */}
-      <div className="glass-panel auto-assign-strip" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: '1 1 220px' }}>
+      <div className="glass-panel auto-assign-strip" style={{ marginBottom: 14 }}>
+        <div className="partner-strip-identity">
           <div
             style={{
               width: 36,
@@ -393,35 +393,37 @@ export function DeliveryDashboard({
           </div>
         </div>
 
-        <div className="delivery-quick-actions">
-          {shiftStats.awaitingPickup > 0 && (
-            <button
-              type="button"
-              className="btn btn-indigo btn-sm"
-              disabled={batchBusy}
-              onClick={handleStartShiftBatch}
-            >
-              <Package size={14} />
-              {batchBusy ? 'Updating...' : `Mark All Picked (${shiftStats.awaitingPickup})`}
-            </button>
-          )}
-          {multiStopRouteUrl && (
-            <a
-              href={multiStopRouteUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-primary btn-sm"
-              style={{ textDecoration: 'none' }}
-            >
-              <Route size={14} />
-              Open Full Route
-            </a>
-          )}
-        </div>
+        {(shiftStats.awaitingPickup > 0 || multiStopRouteUrl) && (
+          <div className="delivery-quick-actions">
+            {shiftStats.awaitingPickup > 0 && (
+              <button
+                type="button"
+                className="btn btn-indigo btn-sm"
+                disabled={batchBusy}
+                onClick={handleStartShiftBatch}
+              >
+                <Package size={14} />
+                {batchBusy ? 'Updating...' : `Mark All Picked (${shiftStats.awaitingPickup})`}
+              </button>
+            )}
+            {multiStopRouteUrl && (
+              <a
+                href={multiStopRouteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Route size={14} />
+                Open Full Route
+              </a>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Filter Tabs + Search */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="delivery-filter-row">
         <SlidingPillTabs<DeliveryFilterTab>
           ariaLabel="Filter assigned deliveries"
           value={activeFilter}
@@ -433,7 +435,7 @@ export function DeliveryDashboard({
           ]}
         />
 
-        <div className="toolbar-search" style={{ minWidth: 220, flex: '1 1 240px', maxWidth: 340 }}>
+        <div className="toolbar-search delivery-search-box">
           <Search size={15} className="toolbar-search-icon" />
           <input
             className="glass-input"

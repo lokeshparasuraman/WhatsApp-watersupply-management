@@ -164,7 +164,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
               <SlidingPillTabs<'distance' | 'area'>
                 ariaLabel="Grouping strategy"
                 value={clusterMode}
@@ -315,7 +315,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
               gap: 12,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 260px', minWidth: 0, maxWidth: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0, maxWidth: '100%' }}>
               <Calendar size={16} color="#0071e3" />
               <input type="date" className="glass-input" value={date} onChange={(e) => setDate(e.target.value)} />
               <span className="pill pill-order_made">{totalStops} Active Stops</span>
