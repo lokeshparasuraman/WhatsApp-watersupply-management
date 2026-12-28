@@ -298,13 +298,6 @@ export const api = {
     });
   },
 
-  setAgentPassword(id: number, password: string) {
-    return request<{ updated: boolean; id: number }>(`/api/agents/${id}/password`, {
-      method: 'PATCH',
-      body: JSON.stringify({ password }),
-    });
-  },
-
   toggleAgentActive(id: number) {
     return request<{ id: number; active: number }>(`/api/agents/${id}/toggle`, {
       method: 'PATCH',

@@ -23,6 +23,7 @@ import { useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type DeliveryAgent, type Order, type OrderStatus } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
 import { ManagePartnersPanel } from './ManagePartnersPanel';
+import { AppleSelect } from './AppleSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 export type DeliveryFilterTab = 'pending' | 'all' | 'delivered';
@@ -292,38 +293,34 @@ export function DeliveryDashboard({
       {/* Admin-only Delivery Partner Management (Add / Password / Pause / Delete) */}
       {!lockedAgent && <ManagePartnersPanel onNotify={(msg) => { onNotify(msg); void loadAgents(); }} />}
 
-      {/* Delivery Agent Switcher (Owner view only) */}
-      {!lockedAgent && (
-        <div className="glass-panel" style={{ padding: 12, marginBottom: 18, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-            {agents.map((agent) => {
-              const active = agent.id === selectedAgentId;
-              return (
-                <button
-                  key={agent.id}
-                  type="button"
-                  onClick={() => setSelectedAgentId(agent.id)}
-                  className="glass-card"
-                  style={{
-                    minWidth: 195,
-                    padding: '12px 15px',
-                    textAlign: 'left',
-                    flexShrink: 0,
-                    background: active ? 'linear-gradient(135deg, #0071e3 0%, #0ea5e9 100%)' : undefined,
-                    color: active ? '#fff' : 'var(--text-primary)',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{agent.name}</div>
-                  <div style={{ fontSize: 12, opacity: active ? 0.9 : 0.7, marginTop: 2 }}>{agent.vehicle_info}</div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: 11.5, fontWeight: 600 }}>
-                    <span>{agent.pending_today} pending</span>
-                    <span>·</span>
-                    <span>{agent.delivered_today} done</span>
-                  </div>
-                </button>
-              );
-            })}
+      {/* Clean Scalable Partner List Switcher (Owner view only) */}
+      {!lockedAgent && agents.length > 0 && (
+        <div
+          className="glass-panel"
+          style={{
+            padding: '12px 16px',
+            marginBottom: 18,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
+            <Truck size={16} color="var(--accent-blue)" />
+            <span>View Partner Stops ({agents.length})</span>
           </div>
+          <AppleSelect<number>
+            style={{ minWidth: 220, flex: '1 1 220px', maxWidth: 380 }}
+            value={selectedAgentId}
+            onChange={setSelectedAgentId}
+            ariaLabel="Select delivery partner"
+            options={agents.map((a) => ({
+              value: a.id,
+              label: `${a.name} · ${a.vehicle_info} (${a.pending_today} pending, ${a.delivered_today} done)`,
+            }))}
+          />
         </div>
       )}
 

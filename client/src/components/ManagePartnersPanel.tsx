@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, MapPin, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
+import { MapPin, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
 import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
 
@@ -26,9 +26,6 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
   const [pincodes, setPincodes] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-
-  const [resetId, setResetId] = useState<number | null>(null);
-  const [newPassword, setNewPassword] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -80,22 +77,6 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
     }
   };
 
-  const handleSetPassword = async (id: number) => {
-    if (newPassword.trim().length < 6) {
-      onNotify('Password must be at least 6 characters.');
-      return;
-    }
-    try {
-      await api.setAgentPassword(id, newPassword.trim());
-      setResetId(null);
-      setNewPassword('');
-      onNotify('Partner password updated.');
-      await load();
-    } catch (err) {
-      onNotify((err as Error).message);
-    }
-  };
-
   const handleToggle = async (id: number) => {
     try {
       await api.toggleAgentActive(id);
@@ -133,7 +114,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
           <div style={{ minWidth: 0 }}>
             <h2 style={{ fontSize: 16.5, fontWeight: 700, lineHeight: 1.25 }}>Delivery Partners ({partners.length})</h2>
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Add partners with optional password login (WhatsApp OTP always works too).
+              Add partners with optional initial password (WhatsApp OTP always works too).
             </p>
           </div>
         </div>
@@ -180,7 +161,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
             <input className="glass-input" placeholder="560038, 560034" value={pincodes} onChange={(e) => setPincodes(e.target.value)} />
           </div>
           <div className="field-group" style={{ flex: '1 1 150px' }}>
-            <label className="field-label">Password (optional)</label>
+            <label className="field-label">Initial Password (opt.)</label>
             <input
               className="glass-input"
               type="password"
@@ -197,9 +178,9 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
         </form>
       )}
 
-      {/* Desktop & Wide Tablet Table */}
+      {/* Desktop Table */}
       <div className="desktop-table-only responsive-table-scroll">
-        <table className="glass-table" style={{ minWidth: 680 }}>
+        <table className="glass-table" style={{ minWidth: 640 }}>
           <thead>
             <tr>
               <th>Partner</th>
@@ -240,52 +221,21 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                   </span>
                 </td>
                 <td>
-                  {resetId === p.id ? (
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <input
-                        className="glass-input"
-                        type="password"
-                        placeholder="New password"
-                        style={{ width: 130, padding: '6px 10px', fontSize: 12.5 }}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                      />
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSetPassword(p.id)}>
-                        Save
-                      </button>
-                      <button type="button" className="btn btn-glass btn-sm" onClick={() => { setResetId(null); setNewPassword(''); }}>
-                        <X size={13} />
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn btn-glass btn-sm"
-                        title="Set or reset password"
-                        onClick={() => {
-                          setResetId(p.id);
-                          setNewPassword('');
-                        }}
-                      >
-                        <KeyRound size={13} />
-                        {p.has_password ? 'Reset PW' : 'Set PW'}
-                      </button>
-                      <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
-                        <Power size={13} />
-                        {p.active ? 'Pause' : 'Enable'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-glass btn-sm"
-                        style={{ color: 'var(--accent-rose)', padding: '5px 9px' }}
-                        title="Delete partner"
-                        onClick={() => handleDelete(p)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  )}
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
+                      <Power size={13} />
+                      {p.active ? 'Pause' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-glass btn-sm"
+                      style={{ color: 'var(--accent-rose)', padding: '5px 9px' }}
+                      title="Delete partner"
+                      onClick={() => handleDelete(p)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -293,7 +243,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
         </table>
       </div>
 
-      {/* Mobile & Tablet Card List (Zero Horizontal Scrollbar) */}
+      {/* Mobile & Tablet Clean Stacked List */}
       <div className="mobile-cards-only">
         <div className="mobile-card-list" style={{ padding: 0 }}>
           {partners.map((p) => (
@@ -330,58 +280,21 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 </div>
               )}
 
-              {resetId === p.id ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 6, alignItems: 'center' }}>
-                  <input
-                    className="glass-input"
-                    type="password"
-                    placeholder="New password (min 6)"
-                    style={{ width: '100%', padding: '9px 12px', fontSize: 13.5 }}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                  />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSetPassword(p.id)}>
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-glass btn-sm"
-                    onClick={() => {
-                      setResetId(null);
-                      setNewPassword('');
-                    }}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, paddingTop: 2 }}>
-                  <button
-                    type="button"
-                    className="btn btn-glass btn-sm"
-                    onClick={() => {
-                      setResetId(p.id);
-                      setNewPassword('');
-                    }}
-                  >
-                    <KeyRound size={13} />
-                    {p.has_password ? 'Reset PW' : 'Set PW'}
-                  </button>
-                  <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
-                    <Power size={13} />
-                    {p.active ? 'Pause' : 'Enable'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-glass btn-sm"
-                    style={{ color: 'var(--accent-rose)', padding: '8px 12px' }}
-                    title="Delete partner"
-                    onClick={() => handleDelete(p)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, paddingTop: 2 }}>
+                <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
+                  <Power size={13} />
+                  {p.active ? 'Pause' : 'Enable'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  style={{ color: 'var(--accent-rose)', padding: '8px 12px' }}
+                  title="Delete partner"
+                  onClick={() => handleDelete(p)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
             </div>
           ))}
         </div>

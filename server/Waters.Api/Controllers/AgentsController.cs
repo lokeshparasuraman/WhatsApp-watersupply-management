@@ -393,30 +393,6 @@ public sealed class AgentsController : ControllerBase
         }
     }
 
-    [HttpPatch("{id:long}/password")]
-    public async Task<IActionResult> SetPassword(long id, [FromBody] SetAgentPasswordRequest? body)
-    {
-        if (body is null || string.IsNullOrWhiteSpace(body.Password) || body.Password.Length < 6)
-            return BadRequest(new { error = "Password must be at least 6 characters." });
-
-        var hash = SecurityHelper.HashPassword(body.Password);
-        await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("""
-            UPDATE delivery_agents
-            SET password_hash = @hash, failed_login_attempts = 0, login_locked_until = NULL
-            WHERE id = @id
-            """, conn);
-        cmd.Parameters.AddWithValue("hash", hash);
-        cmd.Parameters.AddWithValue("id", id);
-        var affected = await cmd.ExecuteNonQueryAsync();
-        if (affected == 0)
-            return NotFound(new { error = "Delivery partner not found." });
-
-        await _repo.LogAuditAsync("owner", "agent_password_set", "delivery_agent", id.ToString(), null, HttpContext.Connection.RemoteIpAddress?.ToString());
-        await _realtime.NotifyDataUpdatedAsync("agents");
-        return Ok(new { updated = true, id });
-    }
-
     [HttpPatch("{id:long}/toggle")]
     public async Task<IActionResult> ToggleActive(long id)
     {
