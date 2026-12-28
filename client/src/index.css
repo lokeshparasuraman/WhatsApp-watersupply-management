@@ -338,6 +338,7 @@ a:focus-visible,
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
+  z-index: 2;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -3066,6 +3067,22 @@ textarea:focus-visible {
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.22s ease;
+}
+
+/* Prevent browser autofill from painting over input theme colors */
+input.glass-input:-webkit-autofill,
+input.glass-input:-webkit-autofill:hover,
+input.glass-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  box-shadow: 0 0 0 1000px #ffffff inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
+[data-theme='dark'] input.glass-input:-webkit-autofill,
+[data-theme='dark'] input.glass-input:-webkit-autofill:hover,
+[data-theme='dark'] input.glass-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f5f5f7;
+  box-shadow: 0 0 0 1000px #1c1c1e inset;
 }
 
 /* Respect user reduced-motion preference */

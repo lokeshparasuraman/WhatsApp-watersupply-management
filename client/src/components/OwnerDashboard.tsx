@@ -715,13 +715,13 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                                   : 'Website'}
                           </span>
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
-                          {new Date(order.booked_at).toLocaleDateString()}
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4, whiteSpace: 'nowrap' }}>
+                          {new Date(order.booked_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
                         </div>
                       </td>
 
                       <td>
-                        <div style={{ fontWeight: 600 }}>{order.customer_name}</div>
+                        <div style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{order.customer_name}</div>
                         <a
                           href={`tel:${order.contact_phone}`}
                           style={{
@@ -732,50 +732,64 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                             gap: 4,
                             marginTop: 3,
                             textDecoration: 'none',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           <Phone size={12} />
                           {order.contact_phone}
                         </a>
                         {order.festival_name && (
-                          <div style={{ fontSize: 11.5, color: 'var(--accent-indigo)', marginTop: 3, fontWeight: 500 }}>
+                          <div style={{ fontSize: 11.5, color: 'var(--accent-indigo)', marginTop: 3, fontWeight: 500, whiteSpace: 'nowrap' }}>
                             {order.festival_name}
                             {order.people_count ? ` · ${order.people_count} ppl` : ''}
                           </div>
                         )}
                       </td>
 
-                      <td>
-                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>
                           {order.can_count} × {order.can_size}
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          ₹{order.total_amount || 0} · {(order.payment_mode || 'cod').toUpperCase()} (
-                          <span style={{ color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)', fontWeight: 600 }}>
-                            {order.payment_status === 'paid' ? 'Paid' : 'Pending'}
-                          </span>
-                          )
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>₹{Number(order.total_amount || 0).toLocaleString('en-IN')} · {(order.payment_mode || 'cod').toUpperCase()}</span>
                         </div>
+                        <span
+                          className="pill"
+                          style={{
+                            marginTop: 4,
+                            fontSize: 10.5,
+                            padding: '2px 7px',
+                            background: order.payment_status === 'paid' ? 'var(--accent-mint-soft)' : 'var(--accent-amber-soft)',
+                            color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {order.payment_status === 'paid' ? 'Paid' : 'Pending'}
+                        </span>
                         {order.status === 'delivered' && order.empty_cans_returned > 0 && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                            {order.empty_cans_returned} empties returned
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                            {order.empty_cans_returned} empties back
                           </div>
                         )}
                       </td>
 
-                      <td style={{ maxWidth: 220 }}>
-                        <div style={{ fontWeight: 500, display: 'flex', alignItems: 'flex-start', gap: 5 }}>
-                          <MapPin size={13} style={{ flexShrink: 0, marginTop: 3, color: 'var(--accent-blue)' }} />
+                      <td style={{ minWidth: 185, maxWidth: 240 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+                          <MapPin size={13} style={{ flexShrink: 0, color: 'var(--accent-blue)' }} />
                           <span>
                             {order.area_name} · {order.pincode}
                           </span>
                         </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{order.address}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3, paddingLeft: 18 }}>
+                          {order.address}
+                        </div>
                       </td>
 
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        <div style={{ fontWeight: 600 }}>{order.preferred_date}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{order.preferred_time}</div>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          {new Date(`${order.preferred_date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>{order.preferred_time}</div>
                       </td>
 
                       <td>
@@ -838,21 +852,45 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                         </div>
                       </td>
 
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         {order.agent_name || order.assigned_agent_id ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={{ fontWeight: 600, fontSize: 13.5 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                fontWeight: 600,
+                                fontSize: 13.5,
+                                color: 'var(--text-primary)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <span
+                                aria-hidden="true"
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: 999,
+                                  background: 'var(--accent-mint)',
+                                  flexShrink: 0,
+                                }}
+                              />
                               {order.agent_name || `Partner #${order.assigned_agent_id}`}
-                            </span>
-                            <span className="pill pill-delivered" style={{ width: 'fit-content', fontSize: 10.5, padding: '2px 7px' }}>
-                              Assigned
                             </span>
                             {order.status !== 'cancelled' && order.status !== 'delivered' && (
                               <button
                                 type="button"
-                                className="btn btn-soft-blue btn-sm"
-                                style={{ width: 'fit-content', padding: '4px 10px', fontSize: 12 }}
                                 onClick={() => setAssignModalOrder(order)}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  padding: '0 0 0 13px',
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: 'var(--accent-blue)',
+                                  cursor: 'pointer',
+                                }}
                               >
                                 Reassign
                               </button>
@@ -1031,7 +1069,17 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                           {order.can_count} × {order.can_size}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          ₹{order.total_amount || 0} · {(order.payment_mode || 'cod').toUpperCase()}
+                          ₹{Number(order.total_amount || 0).toLocaleString('en-IN')} · {(order.payment_mode || 'cod').toUpperCase()}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            marginTop: 2,
+                            color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                          }}
+                        >
+                          {order.payment_status === 'paid' ? 'Paid' : 'Pending'}
                         </div>
                       </div>
                     </div>
@@ -1039,17 +1087,26 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                     <div style={{ fontSize: 12.5, color: 'var(--text-primary)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
                       <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent-blue)' }} />
                       <span style={{ flex: 1, minWidth: 0 }}>
-                        <strong>{order.area_name} ({order.pincode})</strong> — {order.address}
+                        <strong>{order.area_name} · {order.pincode}</strong> — {order.address}
                       </span>
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
-                      <span>{order.preferred_date} · {order.preferred_time}</span>
                       <span>
-                        Driver:{' '}
-                        <strong>
-                          {order.agent_name || (order.assigned_agent_id ? `Partner #${order.assigned_agent_id}` : 'Unassigned')}
-                        </strong>
+                        {new Date(`${order.preferred_date}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} · {order.preferred_time}
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-primary)', fontWeight: 600 }}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: 999,
+                            background: order.agent_name || order.assigned_agent_id ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        {order.agent_name || (order.assigned_agent_id ? `Partner #${order.assigned_agent_id}` : 'Unassigned')}
                       </span>
                     </div>
 

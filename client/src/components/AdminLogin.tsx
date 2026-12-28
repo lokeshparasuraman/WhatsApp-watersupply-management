@@ -146,8 +146,9 @@ export function AdminLogin({ configured, onAuthenticated, onBackHome }: AdminLog
                   left: 14,
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   pointerEvents: 'none',
+                  zIndex: 2,
                 }}
               />
               <input
@@ -173,8 +174,9 @@ export function AdminLogin({ configured, onAuthenticated, onBackHome }: AdminLog
                   left: 14,
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   pointerEvents: 'none',
+                  zIndex: 2,
                 }}
               />
               <input
@@ -198,9 +200,10 @@ export function AdminLogin({ configured, onAuthenticated, onBackHome }: AdminLog
                   top: '50%',
                   transform: 'translateY(-50%)',
                   background: 'transparent',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   display: 'inline-flex',
                   padding: 4,
+                  zIndex: 2,
                 }}
               >
                 {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}

@@ -194,29 +194,47 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
           <tbody>
             {partners.map((p) => (
               <tr key={p.id}>
-                <td>
-                  <div style={{ fontWeight: 700 }}>{p.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{p.phone}</div>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{p.phone}</div>
                 </td>
                 <td>
-                  <div style={{ fontSize: 13 }}>{p.vehicle_info}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: 13, fontWeight: 500 }}>{p.vehicle_info}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                     {p.areas.length > 0 ? p.areas.join(', ') : 'All areas'}
                     {p.pincodes.length > 0 ? ` (${p.pincodes.join(', ')})` : ''}
                   </div>
                 </td>
-                <td>
-                  <span className={`pill ${p.has_password ? 'pill-delivered' : 'pill-home'}`} style={{ fontSize: 11 }}>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
                     {p.has_password ? 'OTP + Password' : 'OTP Only'}
                   </span>
                 </td>
-                <td>
-                  <span style={{ fontSize: 12.5 }}>
-                    <strong>{p.pending_active}</strong> pending · {p.total_delivered} done
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    <strong style={{ color: 'var(--text-primary)' }}>{p.pending_active}</strong> pending · {p.total_delivered} done
                   </span>
                 </td>
-                <td>
-                  <span className={`pill ${p.active ? 'pill-delivered' : 'pill-cancelled'}`}>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: p.active ? 'var(--accent-mint)' : 'var(--text-muted)',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        background: p.active ? 'var(--accent-mint)' : 'var(--text-muted)',
+                      }}
+                    />
                     {p.active ? 'Active' : 'Paused'}
                   </span>
                 </td>
@@ -253,20 +271,36 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                   <div style={{ fontWeight: 700, fontSize: 15.5 }}>{p.name}</div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{p.phone}</div>
                 </div>
-                <span className={`pill ${p.active ? 'pill-delivered' : 'pill-cancelled'}`}>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: p.active ? 'var(--accent-mint)' : 'var(--text-muted)',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: 999,
+                      background: p.active ? 'var(--accent-mint)' : 'var(--text-muted)',
+                    }}
+                  />
                   {p.active ? 'Active' : 'Paused'}
                 </span>
               </div>
 
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span className={`pill ${p.has_password ? 'pill-delivered' : 'pill-home'}`} style={{ fontSize: 11 }}>
-                  {p.has_password ? 'OTP + Password' : 'OTP Only'}
-                </span>
-                <span className="pill pill-in_transit" style={{ fontSize: 11 }}>
-                  {p.vehicle_info}
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  <strong>{p.pending_active}</strong> pending · {p.total_delivered} done
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center' }}>
+                <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{p.vehicle_info}</span>
+                <span>·</span>
+                <span>{p.has_password ? 'OTP + Password' : 'OTP Only'}</span>
+                <span>·</span>
+                <span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{p.pending_active}</strong> pending · {p.total_delivered} done
                 </span>
               </div>
 

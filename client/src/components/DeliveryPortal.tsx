@@ -613,8 +613,9 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
                   left: 14,
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                   pointerEvents: 'none',
+                  zIndex: 2,
                 }}
               />
               <input
