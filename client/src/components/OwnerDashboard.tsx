@@ -881,17 +881,17 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                             {order.status !== 'cancelled' && order.status !== 'delivered' && (
                               <button
                                 type="button"
+                                className="btn btn-soft-blue btn-sm"
                                 onClick={() => setAssignModalOrder(order)}
                                 style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  padding: '0 0 0 13px',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  color: 'var(--accent-blue)',
-                                  cursor: 'pointer',
+                                  marginTop: 2,
+                                  padding: '4px 10px',
+                                  fontSize: 11.5,
+                                  gap: 5,
+                                  borderRadius: 8,
                                 }}
                               >
+                                <RefreshCw size={11} />
                                 Reassign
                               </button>
                             )}
