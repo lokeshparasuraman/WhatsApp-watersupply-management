@@ -37,6 +37,15 @@ const DRIVER_NAV: DriverNavItem[] = [
     ],
   },
   {
+    id: 'postponed',
+    label: 'Postponed',
+    eyebrow: 'Rescheduled',
+    links: [
+      { label: 'Postponed Deliveries', filter: 'postponed' },
+      { label: 'Back to Pending', filter: 'pending' },
+    ],
+  },
+  {
     id: 'all',
     label: 'All Stops',
     eyebrow: 'Full Schedule',

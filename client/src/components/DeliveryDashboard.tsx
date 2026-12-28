@@ -28,7 +28,7 @@ import { AppleSelect } from './AppleSelect';
 import { RouteMapView } from './RouteMapView';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-export type DeliveryFilterTab = 'pending' | 'route_map' | 'all' | 'delivered';
+export type DeliveryFilterTab = 'pending' | 'route_map' | 'postponed' | 'all' | 'delivered';
 
 interface DeliveryDashboardProps {
   lockedAgent?: DeliveryAgent;
@@ -99,10 +99,10 @@ export function DeliveryDashboard({
   const [agents, setAgents] = useState<DeliveryAgent[]>(lockedAgent ? [lockedAgent] : []);
   const [selectedAgentId, setSelectedAgentId] = useState<number>(lockedAgent?.id ?? 1);
   const [internalTab, setInternalTab] = useState<DeliveryFilterTab>(
-    initialSubTab === 'all' || initialSubTab === 'delivered' ? initialSubTab : 'pending'
+    initialSubTab === 'all' || initialSubTab === 'delivered' || initialSubTab === 'postponed' ? initialSubTab : 'pending'
   );
   useEffect(() => {
-    if (initialSubTab === 'pending' || initialSubTab === 'all' || initialSubTab === 'delivered') {
+    if (initialSubTab === 'pending' || initialSubTab === 'all' || initialSubTab === 'delivered' || initialSubTab === 'postponed') {
       setInternalTab(initialSubTab);
     }
   }, [initialSubTab]);
@@ -247,10 +247,19 @@ export function DeliveryDashboard({
     }
   };
 
-  const getTomorrowIso = () => {
+  const getOffsetDateIso = (daysFromToday: number) => {
     const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    d.setDate(d.getDate() + daysFromToday);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const getTomorrowIso = () => getOffsetDateIso(1);
+  const formatShortDate = (iso: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const [y, m, d] = iso.split('-');
+    return `${d}-${m}-${y}`;
   };
 
   const handleRescheduleOrder = async (order: Order, targetDate: string, reasonText?: string) => {
@@ -344,6 +353,7 @@ export function DeliveryDashboard({
   const shiftStats = useMemo(() => {
     let pending = 0;
     let delivered = 0;
+    let postponed = 0;
     let cansToDeliver = 0;
     let codToCollect = 0;
     let cashCollected = 0;
@@ -352,6 +362,10 @@ export function DeliveryDashboard({
 
     for (const o of orders) {
       if (o.status === 'cancelled') continue;
+      const isPostponed =
+        o.status !== 'delivered' &&
+        Boolean(o.failure_reason && o.failure_reason.toLowerCase().startsWith('rescheduled to '));
+      if (isPostponed) postponed++;
       if (o.status === 'delivered') {
         delivered++;
         cashCollected += Number(o.cash_collected || 0);
@@ -364,7 +378,7 @@ export function DeliveryDashboard({
       }
     }
 
-    return { pending, delivered, cansToDeliver, codToCollect, cashCollected, emptiesCollected, awaitingPickup };
+    return { pending, delivered, postponed, cansToDeliver, codToCollect, cashCollected, emptiesCollected, awaitingPickup };
   }, [orders]);
 
   const multiStopRouteUrl = useMemo(() => getMultiStopRouteUrl(orders), [orders]);
@@ -374,6 +388,14 @@ export function DeliveryDashboard({
     return orders
       .filter((o) => {
         if (activeFilter === 'pending' && (o.status === 'delivered' || o.status === 'failed' || o.status === 'cancelled')) {
+          return false;
+        }
+        if (
+          activeFilter === 'postponed' &&
+          (o.status === 'delivered' ||
+            o.status === 'cancelled' ||
+            !(o.failure_reason && o.failure_reason.toLowerCase().startsWith('rescheduled to ')))
+        ) {
           return false;
         }
         if (activeFilter === 'delivered' && o.status !== 'delivered') {
@@ -576,6 +598,7 @@ export function DeliveryDashboard({
           items={[
             { id: 'pending', label: 'Pending', badge: shiftStats.pending },
             { id: 'route_map', label: 'Route Map' },
+            { id: 'postponed', label: 'Postponed', badge: shiftStats.postponed },
             { id: 'all', label: 'All Stops' },
             { id: 'delivered', label: 'Delivered', badge: shiftStats.delivered },
           ]}
@@ -825,6 +848,21 @@ export function DeliveryDashboard({
                     Missed: {order.failure_reason || 'Unavailable'}
                   </div>
                 )}
+                {!isDelivered &&
+                  !isFailed &&
+                  order.status !== 'cancelled' &&
+                  order.failure_reason &&
+                  order.failure_reason.toLowerCase().startsWith('rescheduled to ') && (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--accent-amber)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Postponed · {formatShortDate(order.preferred_date)}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -1028,58 +1066,89 @@ export function DeliveryDashboard({
                             </button>
                           </div>
 
-                          <button
-                            type="button"
-                            className="btn btn-soft-blue btn-sm"
-                            style={{ width: '100%' }}
-                            disabled={updatingId === order.id}
-                            onClick={() => {
-                              setFailPanelOrderId(null);
-                              setRescheduleDate(getTomorrowIso());
-                              setRescheduleReason('');
-                              setRescheduleOrderId((prev) => (prev === order.id ? null : order.id));
-                            }}
-                          >
-                            <CalendarDays size={14} />
-                            {rescheduleOrderId === order.id ? 'Hide Postpone Options' : 'Postpone / Move to Next Day'}
-                          </button>
-
-                          {rescheduleOrderId === order.id && (
-                            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              <div style={{ fontSize: 12.5, fontWeight: 700 }}>Reschedule Delivery Date</div>
-                              <div className="modal-two-col">
-                                <input
-                                  type="date"
-                                  className="glass-input"
-                                  value={rescheduleDate}
-                                  min={new Date().toISOString().slice(0, 10)}
-                                  onChange={(e) => setRescheduleDate(e.target.value)}
-                                />
-                                <button
-                                  type="button"
-                                  className="btn btn-glass btn-sm"
-                                  onClick={() => setRescheduleDate(getTomorrowIso())}
-                                >
-                                  Tomorrow
-                                </button>
-                              </div>
-                              <input
-                                type="text"
-                                className="glass-input"
-                                placeholder="Reason (optional, e.g. Customer out)"
-                                value={rescheduleReason}
-                                onChange={(e) => setRescheduleReason(e.target.value)}
-                              />
+                          {order.failure_reason && order.failure_reason.toLowerCase().startsWith('rescheduled to ') ? (
+                            <div
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: 12,
+                                background: 'var(--accent-amber-soft)',
+                                color: 'var(--accent-amber)',
+                                fontSize: 12.5,
+                                fontWeight: 600,
+                                textAlign: 'center',
+                              }}
+                            >
+                              Postponed to {formatShortDate(order.preferred_date)} · Cannot postpone again
+                            </div>
+                          ) : (
+                            <>
                               <button
                                 type="button"
-                                className="btn btn-primary btn-sm"
-                                disabled={updatingId === order.id || !rescheduleDate}
-                                onClick={() => handleRescheduleOrder(order, rescheduleDate, rescheduleReason)}
+                                className="btn btn-soft-blue btn-sm"
+                                style={{ width: '100%' }}
+                                disabled={updatingId === order.id}
+                                onClick={() => {
+                                  setFailPanelOrderId(null);
+                                  setRescheduleDate(getTomorrowIso());
+                                  setRescheduleReason('');
+                                  setRescheduleOrderId((prev) => (prev === order.id ? null : order.id));
+                                }}
                               >
                                 <CalendarDays size={14} />
-                                {updatingId === order.id ? 'Saving...' : `Move Order to ${rescheduleDate}`}
+                                {rescheduleOrderId === order.id ? 'Hide Postpone Options' : 'Postpone / Move to Next Day'}
                               </button>
-                            </div>
+
+                              {rescheduleOrderId === order.id && (
+                                <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700 }}>Reschedule Delivery Date</div>
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                                    {[
+                                      { days: 1, label: 'Tomorrow' },
+                                      { days: 2, label: '+2 Days' },
+                                      { days: 3, label: '+3 Days' },
+                                    ].map((opt) => {
+                                      const iso = getOffsetDateIso(opt.days);
+                                      const active = rescheduleDate === iso;
+                                      return (
+                                        <button
+                                          key={opt.days}
+                                          type="button"
+                                          className={`btn btn-sm ${active ? 'btn-primary' : 'btn-glass'}`}
+                                          style={{ padding: '7px 8px', fontSize: 12 }}
+                                          onClick={() => setRescheduleDate(iso)}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  <input
+                                    type="date"
+                                    className="glass-input"
+                                    style={{ width: '100%' }}
+                                    value={rescheduleDate}
+                                    min={getTomorrowIso()}
+                                    onChange={(e) => setRescheduleDate(e.target.value)}
+                                  />
+                                  <input
+                                    type="text"
+                                    className="glass-input"
+                                    placeholder="Reason (optional, e.g. Customer out)"
+                                    value={rescheduleReason}
+                                    onChange={(e) => setRescheduleReason(e.target.value)}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    disabled={updatingId === order.id || !rescheduleDate || rescheduleDate === order.preferred_date}
+                                    onClick={() => handleRescheduleOrder(order, rescheduleDate, rescheduleReason)}
+                                  >
+                                    <CalendarDays size={14} />
+                                    {updatingId === order.id ? 'Saving...' : `Move Order to ${formatShortDate(rescheduleDate)}`}
+                                  </button>
+                                </div>
+                              )}
+                            </>
                           )}
                         </div>
                       </>
@@ -1101,25 +1170,39 @@ export function DeliveryDashboard({
                           : `Not Delivered (${order.failure_reason || 'Missed'})`}
                       </div>
 
-                      {isFailed && (
+                      {isFailed &&
+                        !(order.failure_reason && order.failure_reason.toLowerCase().startsWith('rescheduled to ')) && (
                         <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                           <div style={{ fontSize: 13, fontWeight: 700 }}>Reschedule Missed Delivery</div>
-                          <div className="modal-two-col">
-                            <input
-                              type="date"
-                              className="glass-input"
-                              value={rescheduleDate}
-                              min={new Date().toISOString().slice(0, 10)}
-                              onChange={(e) => setRescheduleDate(e.target.value)}
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-glass btn-sm"
-                              onClick={() => setRescheduleDate(getTomorrowIso())}
-                            >
-                              Tomorrow
-                            </button>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+                            {[
+                              { days: 1, label: 'Tomorrow' },
+                              { days: 2, label: '+2 Days' },
+                              { days: 3, label: '+3 Days' },
+                            ].map((opt) => {
+                              const iso = getOffsetDateIso(opt.days);
+                              const active = rescheduleDate === iso;
+                              return (
+                                <button
+                                  key={opt.days}
+                                  type="button"
+                                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-glass'}`}
+                                  style={{ padding: '7px 8px', fontSize: 12 }}
+                                  onClick={() => setRescheduleDate(iso)}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
                           </div>
+                          <input
+                            type="date"
+                            className="glass-input"
+                            style={{ width: '100%' }}
+                            value={rescheduleDate}
+                            min={getTomorrowIso()}
+                            onChange={(e) => setRescheduleDate(e.target.value)}
+                          />
                           <input
                             type="text"
                             className="glass-input"
@@ -1130,11 +1213,11 @@ export function DeliveryDashboard({
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
-                            disabled={updatingId === order.id || !rescheduleDate}
+                            disabled={updatingId === order.id || !rescheduleDate || rescheduleDate === order.preferred_date}
                             onClick={() => handleRescheduleOrder(order, rescheduleDate, rescheduleReason)}
                           >
                             <CalendarDays size={14} />
-                            {updatingId === order.id ? 'Saving...' : `Move to ${rescheduleDate}`}
+                            {updatingId === order.id ? 'Saving...' : `Move to ${formatShortDate(rescheduleDate)}`}
                           </button>
                         </div>
                       )}

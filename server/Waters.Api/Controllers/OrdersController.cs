@@ -559,6 +559,9 @@ public sealed class OrdersController : ControllerBase
         if (order is null)
             return NotFound(new { error = "Order not found." });
 
+        if (order.Status is OrderStatuses.Cancelled or OrderStatuses.Failed)
+            return BadRequest(new { error = "Cannot update payment status on a cancelled or failed order." });
+
         var requestedMode = (body?.PaymentMode ?? string.Empty).Trim().ToLowerInvariant();
         var payMode = requestedMode is "cod" or "upi" or "wallet" or "credit"
             ? requestedMode
@@ -610,7 +613,7 @@ public sealed class OrdersController : ControllerBase
     public async Task<IActionResult> Reschedule(long id, [FromBody] RescheduleOrderRequest? body)
     {
         var prefDate = (body?.PreferredDate ?? string.Empty).Trim();
-        if (!DateOnly.TryParseExact(prefDate, "yyyy-MM-dd", out _))
+        if (!DateOnly.TryParseExact(prefDate, "yyyy-MM-dd", out var parsedDate))
             return BadRequest(new { error = "Please pick a valid delivery date (YYYY-MM-DD)." });
 
         var order = await _repo.GetOrderByIdAsync(id);
@@ -619,6 +622,19 @@ public sealed class OrdersController : ControllerBase
 
         if (order.Status is OrderStatuses.Delivered or OrderStatuses.Cancelled)
             return BadRequest(new { error = "Delivered or cancelled orders cannot be rescheduled." });
+
+        if (!string.IsNullOrWhiteSpace(order.FailureReason) &&
+            order.FailureReason.StartsWith("Rescheduled to ", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { error = "This order has already been postponed once. Deliver on the scheduled date or contact admin." });
+        }
+
+        if (string.Equals(order.PreferredDate, prefDate, StringComparison.Ordinal))
+            return BadRequest(new { error = "Please choose a different future date than the current delivery date." });
+
+        var todayLocal = DateOnly.FromDateTime(DateTime.Now);
+        if (parsedDate <= todayLocal)
+            return BadRequest(new { error = "Postponed delivery date must be tomorrow or later." });
 
         var now = DateTimeOffset.UtcNow;
         var reasonText = !string.IsNullOrWhiteSpace(body?.Reason)

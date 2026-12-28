@@ -31,7 +31,7 @@ import { SlidingPillTabs } from './SlidingPillTabs';
 import { AppleSelect } from './AppleSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned' | 'assigned';
+type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned' | 'assigned' | 'postponed';
 
 interface OwnerDashboardProps {
   initialSubTab?: string;
@@ -76,6 +76,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   const [sourceFilter, setSourceFilter] = useState('');
   const [unassignedOnly, setUnassignedOnly] = useState(false);
   const [assignedOnly, setAssignedOnly] = useState(false);
+  const [postponedOnly, setPostponedOnly] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,22 +97,25 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
 
   useScrollLock(deleteAllOpen || cancelModalOrder !== null);
 
-  const activeSegment: OwnerSegment = activeOnly
-    ? 'active'
-    : unassignedOnly
-      ? 'unassigned'
-      : assignedOnly
-        ? 'assigned'
-        : statusFilter === 'cancelled'
-          ? 'cancelled'
-          : typeFilter === 'home'
-            ? 'home'
-            : typeFilter === 'commercial'
-              ? 'commercial'
-              : 'all';
+  const activeSegment: OwnerSegment = postponedOnly
+    ? 'postponed'
+    : activeOnly
+      ? 'active'
+      : unassignedOnly
+        ? 'unassigned'
+        : assignedOnly
+          ? 'assigned'
+          : statusFilter === 'cancelled'
+            ? 'cancelled'
+            : typeFilter === 'home'
+              ? 'home'
+              : typeFilter === 'commercial'
+                ? 'commercial'
+                : 'all';
 
   const handleSegmentChange = (seg: OwnerSegment) => {
     setPage(1);
+    setPostponedOnly(seg === 'postponed');
     setActiveOnly(seg === 'active');
     setUnassignedOnly(seg === 'unassigned');
     setAssignedOnly(seg === 'assigned');
@@ -156,12 +160,19 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
         api.getStats(),
         api.getAgents(),
       ]);
-      // Strict client-side guard so assigned orders NEVER show in Unassigned (and vice versa)
-      const filteredRows = unassignedOnly
-        ? ordersRes.data.filter((o) => !o.assigned_agent_id && !o.agent_name)
-        : assignedOnly
-          ? ordersRes.data.filter((o) => Boolean(o.assigned_agent_id || o.agent_name))
-          : ordersRes.data;
+      // Strict client-side guard so assigned/unassigned/postponed tabs stay cleanly separated
+      const filteredRows = postponedOnly
+        ? ordersRes.data.filter(
+            (o) =>
+              o.status !== 'delivered' &&
+              o.status !== 'cancelled' &&
+              Boolean(o.failure_reason && o.failure_reason.toLowerCase().startsWith('rescheduled to '))
+          )
+        : unassignedOnly
+          ? ordersRes.data.filter((o) => !o.assigned_agent_id && !o.agent_name)
+          : assignedOnly
+            ? ordersRes.data.filter((o) => Boolean(o.assigned_agent_id || o.agent_name))
+            : ordersRes.data;
       setOrders(filteredRows);
       setMeta(ordersRes.meta);
       setStats(statsRes);
@@ -172,7 +183,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, statusFilter, typeFilter, sourceFilter, unassignedOnly, assignedOnly, activeOnly, searchQuery, onNotify, onStatsUpdated]);
+  }, [page, sortBy, sortDir, statusFilter, typeFilter, sourceFilter, unassignedOnly, assignedOnly, postponedOnly, activeOnly, searchQuery, onNotify, onStatsUpdated]);
 
   useEffect(() => {
     void loadData();
@@ -521,6 +532,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
               badge: stats ? Number(stats.assigned ?? Math.max(0, Number(stats.activeNow || 0) - Number(stats.unassigned || 0))) : 0,
             },
             { id: 'all', label: 'All Orders' },
+            { id: 'postponed', label: 'Postponed' },
             { id: 'home', label: 'Home' },
             { id: 'commercial', label: 'Commercial' },
             { id: 'cancelled', label: 'Cancelled', badge: stats ? Number(stats.cancelledOrders || 0) : 0 },
@@ -767,18 +779,63 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </td>
 
                       <td>
-                        <select
-                          className={`pill pill-${order.status} status-pill-select`}
-                          value={order.status}
-                          onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
-                          aria-label={`Update status for ${order.order_code}`}
-                        >
-                          {STATUS_FLOW.map((st) => (
-                            <option key={st} value={st}>
-                              {STATUS_LABELS[st]}
-                            </option>
-                          ))}
-                        </select>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                          <select
+                            className={`pill pill-${order.status} status-pill-select`}
+                            value={order.status}
+                            onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
+                            aria-label={`Update status for ${order.order_code}`}
+                          >
+                            {STATUS_FLOW.map((st) => (
+                              <option key={st} value={st}>
+                                {STATUS_LABELS[st]}
+                              </option>
+                            ))}
+                          </select>
+                          {order.status !== 'delivered' &&
+                            order.status !== 'cancelled' &&
+                            order.failure_reason &&
+                            order.failure_reason.toLowerCase().startsWith('rescheduled to ') && (
+                            <span
+                              className="pill"
+                              title={order.failure_reason}
+                              style={{
+                                fontSize: 10.5,
+                                padding: '2px 7px',
+                                background: 'var(--accent-amber-soft)',
+                                color: 'var(--accent-amber)',
+                                fontWeight: 700,
+                                maxWidth: 185,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              Postponed · {order.preferred_date}
+                            </span>
+                          )}
+                          {order.status === 'delivered' && (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                              }}
+                            >
+                              {order.payment_status === 'paid'
+                                ? `Paid (${(order.payment_mode || 'cod').toUpperCase()})`
+                                : 'Payment Pending'}
+                            </span>
+                          )}
+                          {order.status === 'failed' && order.failure_reason && (
+                            <span
+                              style={{ fontSize: 11, color: 'var(--accent-rose)', maxWidth: 175 }}
+                              title={order.failure_reason}
+                            >
+                              {order.failure_reason}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td>
@@ -898,18 +955,56 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                                 : 'Website'}
                         </span>
                       </div>
-                      <select
-                        className={`pill pill-${order.status} status-pill-select`}
-                        style={{ fontSize: 11.5 }}
-                        value={order.status}
-                        onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
-                      >
-                        {STATUS_FLOW.map((st) => (
-                          <option key={st} value={st}>
-                            {STATUS_LABELS[st]}
-                          </option>
-                        ))}
-                      </select>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                        <select
+                          className={`pill pill-${order.status} status-pill-select`}
+                          style={{ fontSize: 11.5 }}
+                          value={order.status}
+                          onChange={(e) => handleStatusChange(order, e.target.value as OrderStatus)}
+                        >
+                          {STATUS_FLOW.map((st) => (
+                            <option key={st} value={st}>
+                              {STATUS_LABELS[st]}
+                            </option>
+                          ))}
+                        </select>
+                        {order.status !== 'delivered' &&
+                          order.status !== 'cancelled' &&
+                          order.failure_reason &&
+                          order.failure_reason.toLowerCase().startsWith('rescheduled to ') && (
+                          <span
+                            className="pill"
+                            title={order.failure_reason}
+                            style={{
+                              fontSize: 10.5,
+                              padding: '2px 7px',
+                              background: 'var(--accent-amber-soft)',
+                              color: 'var(--accent-amber)',
+                              fontWeight: 700,
+                            }}
+                          >
+                            Postponed · {order.preferred_date}
+                          </span>
+                        )}
+                        {order.status === 'delivered' && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                            }}
+                          >
+                            {order.payment_status === 'paid'
+                              ? `Paid (${(order.payment_mode || 'cod').toUpperCase()})`
+                              : 'Payment Pending'}
+                          </span>
+                        )}
+                        {order.status === 'failed' && order.failure_reason && (
+                          <span style={{ fontSize: 10.5, color: 'var(--accent-rose)' }}>
+                            {order.failure_reason}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
