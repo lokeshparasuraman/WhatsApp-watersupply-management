@@ -57,6 +57,8 @@ body {
   max-width: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
   overflow-x: clip;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
@@ -2985,5 +2987,192 @@ a:focus-visible,
   .delivery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
+  }
+}
+
+/* =====================================================================
+   Production Polish: Tabular Numerals, Focus Rings, Scrollbars & A11y
+   ===================================================================== */
+.kpi-value,
+.data-table td,
+.data-table th,
+.lp-price,
+.pill,
+.nav-badge,
+.apple-segmented-badge,
+.apple-pill-popup-count {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(0, 113, 227, 0.18);
+  color: inherit;
+}
+
+[data-theme='dark'] ::selection {
+  background: rgba(41, 151, 255, 0.32);
+  color: #ffffff;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+[data-theme='dark'] button:focus-visible,
+[data-theme='dark'] a:focus-visible,
+[data-theme='dark'] input:focus-visible,
+[data-theme='dark'] select:focus-visible,
+[data-theme='dark'] textarea:focus-visible {
+  outline-color: #2997ff;
+}
+
+/* Subtle thin scrollbars for desktop browsers */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.32) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.28);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.48);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* Smooth transition polish for interactive cards */
+.glass-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease;
+}
+
+/* Respect user reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* =====================================================================
+   Production Polish: Tabular Numerals, Focus Rings, Scrollbars & A11y
+   ===================================================================== */
+.kpi-value,
+.data-table td,
+.data-table th,
+.lp-price,
+.pill,
+.nav-badge,
+.apple-segmented-badge,
+.apple-pill-popup-count {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(0, 113, 227, 0.18);
+  color: inherit;
+}
+
+[data-theme='dark'] ::selection {
+  background: rgba(41, 151, 255, 0.32);
+  color: #ffffff;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+[data-theme='dark'] button:focus-visible,
+[data-theme='dark'] a:focus-visible,
+[data-theme='dark'] input:focus-visible,
+[data-theme='dark'] select:focus-visible,
+[data-theme='dark'] textarea:focus-visible {
+  outline-color: #2997ff;
+}
+
+/* Subtle thin scrollbars for desktop browsers */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.32) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.28);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.48);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* Smooth transition polish for interactive cards */
+.glass-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease;
+}
+
+/* Respect user reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

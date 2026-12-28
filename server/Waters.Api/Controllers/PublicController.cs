@@ -32,6 +32,7 @@ public sealed class PublicController : ControllerBase
     [HttpGet("catalog")]
     public async Task<IActionResult> GetCatalog()
     {
+        Response.Headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60";
         if (_cache.TryGetValue(LiveCacheKeys.PublicCatalog, out object? cached) && cached is not null)
         {
             return Ok(cached);
@@ -177,6 +178,7 @@ public sealed class PublicController : ControllerBase
 
         var payload = new { products, zones };
         _cache.Set(LiveCacheKeys.PublicCatalog, payload, TimeSpan.FromSeconds(30));
+        Response.Headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60";
         return Ok(payload);
     }
 

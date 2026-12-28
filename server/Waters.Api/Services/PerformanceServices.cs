@@ -78,9 +78,14 @@ public static class LiveCacheKeys
     public const string ZonesAll = "waters:zones:all";
     public const string ZonesActive = "waters:zones:active";
 
+    public static string Revenue(string period) => $"waters:orders:revenue:{period}";
+
     public static void InvalidateOrders(IMemoryCache cache)
     {
         cache.Remove(OrderStats);
+        cache.Remove(Revenue("day"));
+        cache.Remove(Revenue("month"));
+        cache.Remove(Revenue("year"));
     }
 
     public static void InvalidateCatalogAndZones(IMemoryCache cache)

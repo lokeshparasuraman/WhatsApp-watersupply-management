@@ -230,7 +230,19 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("revenue")]
     public async Task<IActionResult> Revenue([FromQuery] string period = "day")
     {
-        var revenue = await _repo.GetRevenueAsync(period);
+        var normalized = period?.Trim().ToLowerInvariant() switch
+        {
+            "month" => "month",
+            "year" => "year",
+            _ => "day",
+        };
+        var key = LiveCacheKeys.Revenue(normalized);
+        if (_cache.TryGetValue(key, out RevenueResponse? cached) && cached is not null)
+        {
+            return Ok(cached);
+        }
+        var revenue = await _repo.GetRevenueAsync(normalized);
+        _cache.Set(key, revenue, TimeSpan.FromSeconds(20));
         return Ok(revenue);
     }
 

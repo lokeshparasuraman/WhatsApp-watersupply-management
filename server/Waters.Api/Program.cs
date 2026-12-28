@@ -190,6 +190,21 @@ app.Use(async (context, next) =>
     headers["X-XSS-Protection"] = "0";
     if (context.Request.IsHttps)
         headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+
+    var isApi = context.Request.Path.StartsWithSegments("/api");
+    if (isApi)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        context.Response.OnStarting(() =>
+        {
+            sw.Stop();
+            var ms = sw.Elapsed.TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            context.Response.Headers["Server-Timing"] = $"app;dur={ms}";
+            context.Response.Headers["X-Response-Time-Ms"] = ms;
+            return Task.CompletedTask;
+        });
+    }
+
     await next();
 });
 
@@ -361,6 +376,8 @@ static string BuildPostgresConnectionString(IConfiguration config)
     csb.KeepAlive = 30;
     csb.ConnectionIdleLifetime = 120;
     csb.ConnectionPruningInterval = 15;
+    csb.MaxAutoPrepare = 25;
+    csb.AutoPrepareMinUsages = 2;
     csb.NoResetOnClose = true;
     csb.IncludeErrorDetail = false;
     csb.ApplicationName = "Waters.Api";
