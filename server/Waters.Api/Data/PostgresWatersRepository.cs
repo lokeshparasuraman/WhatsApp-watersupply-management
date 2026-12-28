@@ -555,6 +555,30 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task UpdateOrderPaymentAsync(
+        long orderId,
+        string paymentStatus,
+        string paymentMode,
+        double cashCollected,
+        DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET payment_status = @payStatus,
+                payment_mode = @payMode,
+                cash_collected = @cash,
+                updated_at = @updated
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("payStatus", paymentStatus);
+        cmd.Parameters.AddWithValue("payMode", paymentMode);
+        cmd.Parameters.AddWithValue("cash", cashCollected);
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("id", orderId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task CancelOrderAsync(long orderId, string reason, DateTimeOffset updatedAt)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();

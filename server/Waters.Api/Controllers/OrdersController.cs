@@ -528,4 +528,62 @@ public sealed class OrdersController : ControllerBase
             updatedAt = now.ToString("O"),
         });
     }
+
+    public sealed class UpdateOrderPaymentRequest
+    {
+        public string? PaymentStatus { get; set; }
+        public string? PaymentMode { get; set; }
+        public double? Amount { get; set; }
+    }
+
+    [HttpPatch("{id:long}/payment")]
+    public async Task<IActionResult> UpdatePayment(long id, [FromBody] UpdateOrderPaymentRequest? body)
+    {
+        var payStatus = (body?.PaymentStatus ?? string.Empty).Trim().ToLowerInvariant();
+        if (payStatus is not ("paid" or "pending"))
+            return BadRequest(new { error = "Payment status must be 'paid' or 'pending'." });
+
+        var order = await _repo.GetOrderByIdAsync(id);
+        if (order is null)
+            return NotFound(new { error = "Order not found." });
+
+        var requestedMode = (body?.PaymentMode ?? string.Empty).Trim().ToLowerInvariant();
+        var payMode = requestedMode is "cod" or "upi" or "wallet" or "credit"
+            ? requestedMode
+            : (order.PaymentMode is "cod" or "upi" or "wallet" or "credit" ? order.PaymentMode : "cod");
+
+        var amount = body?.Amount is >= 0 ? body.Amount.Value : order.TotalAmount;
+        var nextCashCollected = payStatus == "paid" && payMode == "cod" ? amount : 0;
+        var now = DateTimeOffset.UtcNow;
+
+        await _repo.UpdateOrderPaymentAsync(id, payStatus, payMode, nextCashCollected, now);
+
+        // Log a transaction when transitioning from unpaid to paid
+        if (payStatus == "paid" && order.PaymentStatus != "paid" && amount > 0)
+        {
+            await _repo.InsertPaymentTransactionAsync(new PaymentTransactionRecord
+            {
+                OrderCode = order.OrderCode,
+                WhatsappNumber = order.WhatsappNumber,
+                CustomerName = order.CustomerName,
+                Amount = amount,
+                PaymentMode = payMode,
+                TxType = "order_payment",
+                Status = "paid",
+                CollectedByAgentId = order.AssignedAgentId,
+            });
+        }
+
+        await _realtime.NotifyOrderChangedAsync("payment_updated", id, order.OrderCode, order.Status, order.AssignedAgentId);
+
+        return Ok(new
+        {
+            id,
+            order_code = order.OrderCode,
+            payment_status = payStatus,
+            payment_mode = payMode,
+            cash_collected = nextCashCollected,
+            updatedAt = now.ToString("O"),
+        });
+    }
 }

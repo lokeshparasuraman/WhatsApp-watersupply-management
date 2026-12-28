@@ -190,6 +190,54 @@ export function DeliveryDashboard({
     }
   };
 
+  const handlePaymentUpdate = async (
+    order: Order,
+    paymentStatus: 'paid' | 'pending',
+    paymentMode?: 'cod' | 'upi' | 'wallet' | 'credit'
+  ) => {
+    setUpdatingId(order.id);
+    try {
+      const mode = paymentMode ?? (order.payment_mode === 'upi' ? 'upi' : 'cod');
+      const res = await api.updateOrderPayment(order.id, {
+        paymentStatus,
+        paymentMode: mode,
+        amount: order.total_amount,
+      });
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                payment_status: res.payment_status,
+                payment_mode: res.payment_mode,
+                cash_collected: res.cash_collected,
+              }
+            : o
+        )
+      );
+      setActiveOrderModal((prev) =>
+        prev && prev.id === order.id
+          ? {
+              ...prev,
+              payment_status: res.payment_status,
+              payment_mode: res.payment_mode,
+              cash_collected: res.cash_collected,
+            }
+          : prev
+      );
+      onNotify(
+        paymentStatus === 'paid'
+          ? `${order.order_code} marked Paid (${mode.toUpperCase()}).`
+          : `${order.order_code} marked Payment Pending.`
+      );
+      if (!lockedAgent) await loadAgents();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const handleStartShiftBatch = async () => {
     const waiting = orders.filter((o) => o.status === 'order_made');
     if (waiting.length === 0) return;
@@ -578,8 +626,51 @@ export function DeliveryDashboard({
                 </div>
 
                 {isDelivered && (
-                  <div style={{ fontSize: 12, color: 'var(--accent-mint)', fontWeight: 600 }}>
-                    Done · {order.empty_cans_returned} empties back · ₹{order.cash_collected || 0} cash
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      paddingTop: 4,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div style={{ fontSize: 12, color: 'var(--accent-mint)', fontWeight: 600 }}>
+                      Done · {order.empty_cans_returned} empties ·{' '}
+                      <span
+                        style={{
+                          color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                        }}
+                      >
+                        {order.payment_status === 'paid'
+                          ? `Paid (${(order.payment_mode || 'cod').toUpperCase()})`
+                          : `Payment Pending (₹${order.total_amount || 0})`}
+                      </span>
+                    </div>
+                    {order.payment_status !== 'paid' && (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-mint btn-sm"
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
+                          disabled={updatingId === order.id}
+                          onClick={() => handlePaymentUpdate(order, 'paid', 'cod')}
+                        >
+                          Mark Paid (Cash)
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-soft-blue btn-sm"
+                          style={{ padding: '4px 10px', fontSize: 11.5 }}
+                          disabled={updatingId === order.id}
+                          onClick={() => handlePaymentUpdate(order, 'paid', 'upi')}
+                        >
+                          UPI Paid
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
                 {isFailed && (
@@ -790,19 +881,74 @@ export function DeliveryDashboard({
                       </>
                     )
                   ) : (
-                    <div
-                      style={{
-                        padding: '12px 16px',
-                        borderRadius: 16,
-                        textAlign: 'center',
-                        fontWeight: 600,
-                        background: isDelivered ? 'rgba(22, 163, 74, 0.12)' : 'rgba(244, 63, 94, 0.12)',
-                        color: isDelivered ? 'var(--accent-mint)' : 'var(--accent-rose)',
-                      }}
-                    >
-                      {isDelivered
-                        ? `Delivered · ${order.empty_cans_returned} empties returned · ₹${order.cash_collected || 0} cash`
-                        : `Not Delivered (${order.failure_reason || 'Missed'})`}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div
+                        style={{
+                          padding: '12px 16px',
+                          borderRadius: 16,
+                          textAlign: 'center',
+                          fontWeight: 600,
+                          background: isDelivered ? 'rgba(22, 163, 74, 0.12)' : 'rgba(244, 63, 94, 0.12)',
+                          color: isDelivered ? 'var(--accent-mint)' : 'var(--accent-rose)',
+                        }}
+                      >
+                        {isDelivered
+                          ? `Delivered · ${order.empty_cans_returned} empties returned · ₹${order.cash_collected || 0} cash`
+                          : `Not Delivered (${order.failure_reason || 'Missed'})`}
+                      </div>
+
+                      {isDelivered && (
+                        <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13, fontWeight: 700 }}>Payment Status</span>
+                            <span
+                              style={{
+                                fontSize: 12.5,
+                                fontWeight: 700,
+                                color: order.payment_status === 'paid' ? 'var(--accent-mint)' : 'var(--accent-amber)',
+                              }}
+                            >
+                              {order.payment_status === 'paid'
+                                ? `PAID · ${(order.payment_mode || 'cod').toUpperCase()} · ₹${order.total_amount || 0}`
+                                : `PENDING · ₹${order.total_amount || 0}`}
+                            </span>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: order.payment_status === 'paid' ? '1fr' : '1fr 1fr', gap: 8 }}>
+                            {order.payment_status === 'paid' ? (
+                              <button
+                                type="button"
+                                className="btn btn-glass btn-sm"
+                                style={{ color: 'var(--accent-amber)' }}
+                                disabled={updatingId === order.id}
+                                onClick={() => handlePaymentUpdate(order, 'pending')}
+                              >
+                                Mark as Pending
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-mint btn-sm"
+                                  disabled={updatingId === order.id}
+                                  onClick={() => handlePaymentUpdate(order, 'paid', 'cod')}
+                                >
+                                  <Banknote size={14} />
+                                  Paid (Cash)
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-soft-blue btn-sm"
+                                  disabled={updatingId === order.id}
+                                  onClick={() => handlePaymentUpdate(order, 'paid', 'upi')}
+                                >
+                                  <CheckCircle2 size={14} />
+                                  Paid (UPI)
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

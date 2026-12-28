@@ -231,6 +231,22 @@ export const api = {
     );
   },
 
+  updateOrderPayment(
+    orderId: number,
+    payload: { paymentStatus: 'paid' | 'pending'; paymentMode?: 'cod' | 'upi' | 'wallet' | 'credit'; amount?: number }
+  ) {
+    return request<{
+      id: number;
+      order_code: string;
+      payment_status: 'paid' | 'pending';
+      payment_mode: 'cod' | 'upi' | 'wallet' | 'credit';
+      cash_collected: number;
+    }>(`/api/orders/${orderId}/payment`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getAgents(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<{ data: DeliveryAgent[] }>(`/api/agents${qs}`);
