@@ -35,7 +35,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [clusterMode, setClusterMode] = useState<'distance' | 'area'>('distance');
   const [radiusKm, setRadiusKm] = useState<number>(3);
-  const [includeAssigned, setIncludeAssigned] = useState<boolean>(false);
+  const [clusterScope, setClusterScope] = useState<'unassigned' | 'assigned' | 'all'>('all');
 
   const [clusters, setClusters] = useState<OrderCluster[]>([]);
   const [agents, setAgents] = useState<DeliveryAgent[]>([]);
@@ -71,13 +71,34 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
     setLoading(true);
     try {
       const [cRes, aRes, rRes, fRes, dRes] = await Promise.all([
-        api.getOrderClusters({ mode: clusterMode, radiusKm, includeAssigned }),
+        api.getOrderClusters({
+          mode: clusterMode,
+          radiusKm,
+          includeAssigned: clusterScope !== 'unassigned',
+        }),
         api.getAgents(date),
         api.getRoutePlan(date),
         api.getForecast(),
         api.getDepotSettings(),
       ]);
-      setClusters(cRes.clusters);
+      const scopedClusters =
+        clusterScope === 'assigned'
+          ? cRes.clusters
+              .map((cl) => {
+                const kept = cl.orders.filter((o) => o.assigned_agent_id != null);
+                if (kept.length === 0) return null;
+                return {
+                  ...cl,
+                  orders: kept,
+                  orderIds: kept.map((o) => o.id),
+                  orderCodes: kept.map((o) => o.order_code),
+                  orderCount: kept.length,
+                  totalCans: kept.reduce((s, o) => s + Number(o.can_count || 0), 0),
+                };
+              })
+              .filter((x): x is OrderCluster => x !== null)
+          : cRes.clusters;
+      setClusters(scopedClusters);
       setAgents(aRes.data);
       setRoutes(rRes.routes);
       setForecast(fRes);
@@ -87,7 +108,7 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
     } finally {
       setLoading(false);
     }
-  }, [clusterMode, radiusKm, includeAssigned, date, onNotify]);
+  }, [clusterMode, radiusKm, clusterScope, date, onNotify]);
 
   useEffect(() => {
     loadAll();
@@ -237,13 +258,16 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                 />
               )}
 
-              <button
-                type="button"
-                className={`btn btn-sm ${includeAssigned ? 'btn-primary' : 'btn-glass'}`}
-                onClick={() => setIncludeAssigned((v) => !v)}
-              >
-                {includeAssigned ? 'All Active Orders (Reassign Mode)' : 'Unassigned Only'}
-              </button>
+              <SlidingPillTabs<'unassigned' | 'assigned' | 'all'>
+                ariaLabel="Filter cluster orders"
+                value={clusterScope}
+                onChange={setClusterScope}
+                items={[
+                  { id: 'unassigned', label: 'Unassigned' },
+                  { id: 'assigned', label: 'Assigned' },
+                  { id: 'all', label: 'All Active' },
+                ]}
+              />
             </div>
 
             <button type="button" className="btn btn-glass btn-sm" onClick={loadAll}>
@@ -259,9 +283,22 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
           ) : clusters.length === 0 ? (
             <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
               <Layers size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-              <div>
-                No unassigned active orders to group right now. Toggle <strong>All Active Orders</strong> above to rebalance or reassign existing batches on demand.
+              <div style={{ marginBottom: 14 }}>
+                {clusterScope === 'unassigned'
+                  ? 'No unassigned active orders to group right now.'
+                  : clusterScope === 'assigned'
+                    ? 'No assigned active orders found.'
+                    : 'No active orders to group right now.'}
               </div>
+              {clusterScope === 'unassigned' && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setClusterScope('assigned')}
+                >
+                  Show Assigned Orders
+                </button>
+              )}
             </div>
           ) : (
             <div className="delivery-grid">
@@ -287,20 +324,34 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto', minWidth: 0 }}>
-                        {cluster.orders.slice(0, 8).map((o) => (
-                          <div
-                            key={o.id}
-                            className="glass-card"
-                            style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, minWidth: 0 }}
-                          >
-                            <span style={{ minWidth: 0, flex: '1 1 160px' }}>
-                              <strong>{o.order_code}</strong> · {o.customer_name} ({o.area_name})
-                            </span>
-                            <span style={{ fontWeight: 600, color: '#0071e3', flexShrink: 0 }}>
-                              {o.can_count} × {o.can_size}
-                            </span>
-                          </div>
-                        ))}
+                        {cluster.orders.slice(0, 8).map((o) => {
+                          const assignedAgent = o.assigned_agent_id
+                            ? agents.find((a) => a.id === o.assigned_agent_id)?.name
+                            : null;
+                          return (
+                            <div
+                              key={o.id}
+                              className="glass-card"
+                              style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, minWidth: 0 }}
+                            >
+                              <span style={{ minWidth: 0, flex: '1 1 160px' }}>
+                                <strong>{o.order_code}</strong> · {o.customer_name} ({o.area_name})
+                                {assignedAgent ? (
+                                  <span className="pill pill-delivered" style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px' }}>
+                                    {assignedAgent}
+                                  </span>
+                                ) : (
+                                  <span className="pill pill-picked" style={{ marginLeft: 6, fontSize: 10, padding: '1px 6px' }}>
+                                    Unassigned
+                                  </span>
+                                )}
+                              </span>
+                              <span style={{ fontWeight: 600, color: '#0071e3', flexShrink: 0 }}>
+                                {o.can_count} × {o.can_size}
+                              </span>
+                            </div>
+                          );
+                        })}
                         {cluster.orders.length > 8 && (
                           <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center', paddingTop: 4 }}>
                             +{cluster.orders.length - 8} more orders in this cluster
@@ -309,37 +360,77 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-                      <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                        On-Demand Partner (Recommended: {cluster.recommendedAgentName || 'Any'})
-                      </label>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                        <AppleSelect<number>
-                          style={{ flex: '1 1 170px', minWidth: 0, maxWidth: '100%' }}
-                          value={selectedAgentId}
-                          ariaLabel="Select delivery partner"
-                          onChange={(val) =>
-                            setClusterAgentPick((prev) => ({
-                              ...prev,
-                              [cluster.clusterId]: val,
-                            }))
-                          }
-                          options={agents.map((a) => ({
-                            value: a.id,
-                            label: `${a.name} (${a.pending_today} active)`,
-                          }))}
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={assigningClusterId === cluster.clusterId}
-                          onClick={() => handleAssignCluster(cluster)}
-                        >
-                          <UserCheck size={14} />
-                          {assigningClusterId === cluster.clusterId ? 'Assigning...' : 'Assign Group'}
-                        </button>
-                      </div>
-                    </div>
+                    {(() => {
+                      const allAssigned =
+                        cluster.orders.length > 0 && cluster.orders.every((o) => o.assigned_agent_id != null);
+                      const assignedIds = new Set(
+                        cluster.orders.map((o) => o.assigned_agent_id).filter((id): id is number => id != null)
+                      );
+                      const singleCurrentAgentId = assignedIds.size === 1 ? Array.from(assignedIds)[0] : null;
+                      const otherAgents = singleCurrentAgentId
+                        ? agents.filter((a) => a.id !== singleCurrentAgentId)
+                        : agents;
+                      const effectiveAgentId =
+                        clusterAgentPick[cluster.clusterId] ||
+                        (allAssigned && otherAgents.length > 0 ? otherAgents[0].id : selectedAgentId);
+                      const isSameAsCurrent = allAssigned && singleCurrentAgentId === effectiveAgentId;
+
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+                          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            {allAssigned
+                              ? otherAgents.length > 0
+                                ? 'Reassign to Another Delivery Partner'
+                                : 'Already Assigned (add another delivery partner to reassign)'
+                              : `On-Demand Partner (Recommended: ${cluster.recommendedAgentName || 'Any'})`}
+                          </label>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
+                            <AppleSelect<number>
+                              style={{ flex: '1 1 170px', minWidth: 0, maxWidth: '100%' }}
+                              value={effectiveAgentId}
+                              ariaLabel={allAssigned ? 'Select another delivery partner' : 'Select delivery partner'}
+                              onChange={(val) =>
+                                setClusterAgentPick((prev) => ({
+                                  ...prev,
+                                  [cluster.clusterId]: val,
+                                }))
+                              }
+                              options={agents.map((a) => ({
+                                value: a.id,
+                                label:
+                                  a.id === singleCurrentAgentId
+                                    ? `${a.name} (Current)`
+                                    : `${a.name} (${a.pending_today} active)`,
+                              }))}
+                            />
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${allAssigned ? 'btn-soft-blue' : 'btn-primary'}`}
+                              disabled={assigningClusterId === cluster.clusterId || isSameAsCurrent}
+                              onClick={() => {
+                                setClusterAgentPick((prev) => ({
+                                  ...prev,
+                                  [cluster.clusterId]: effectiveAgentId,
+                                }));
+                                void handleAssignCluster({
+                                  ...cluster,
+                                  recommendedAgentId: effectiveAgentId,
+                                });
+                              }}
+                            >
+                              <UserCheck size={14} />
+                              {assigningClusterId === cluster.clusterId
+                                ? allAssigned
+                                  ? 'Reassigning...'
+                                  : 'Assigning...'
+                                : allAssigned
+                                  ? 'Reassign Group'
+                                  : 'Assign Group'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
