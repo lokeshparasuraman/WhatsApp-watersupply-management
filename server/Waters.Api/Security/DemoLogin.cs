@@ -9,7 +9,7 @@ namespace Waters.Api.Security;
 ///   DEMO_LOGIN_ENABLED=true
 ///   DEMO_AGENT_PHONE=9999999999
 ///   DEMO_AGENT_OTP=123456
-///   DEMO_AGENT_NAME=Karthik Nair
+///   DEMO_AGENT_NAME=Shakthi
 /// </summary>
 public static class DemoLogin
 {

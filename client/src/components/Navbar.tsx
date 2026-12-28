@@ -183,6 +183,8 @@ const NAV_CONFIG: NavItemConfig[] = [
         eyebrow: 'Delivery Overview',
         links: [
           { label: 'Pending Stops', tab: 'delivery', subTab: 'pending' },
+          { label: 'Route Map', tab: 'delivery', subTab: 'route_map' },
+          { label: 'Postponed Stops', tab: 'delivery', subTab: 'postponed' },
           { label: 'All Stops', tab: 'delivery', subTab: 'all' },
           { label: 'Delivered Stops', tab: 'delivery', subTab: 'delivered' },
         ],
@@ -197,6 +199,7 @@ const NAV_CONFIG: NavItemConfig[] = [
       {
         eyebrow: 'Partner Access',
         links: [
+          { label: 'Manage Partners', tab: 'delivery', subTab: 'manage_partners' },
           { label: 'Open Delivery Portal', tab: 'delivery', subTab: 'open_portal' },
           { label: 'Unassigned Orders', tab: 'owner', subTab: 'unassigned' },
         ],

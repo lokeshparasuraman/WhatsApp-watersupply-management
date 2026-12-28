@@ -102,7 +102,17 @@ export function DeliveryDashboard({
     initialSubTab === 'all' || initialSubTab === 'delivered' || initialSubTab === 'postponed' ? initialSubTab : 'pending'
   );
   useEffect(() => {
-    if (initialSubTab === 'pending' || initialSubTab === 'all' || initialSubTab === 'delivered' || initialSubTab === 'postponed') {
+    if (initialSubTab === 'manage_partners') {
+      setTimeout(() => {
+        document.getElementById('manage-partners-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    } else if (
+      initialSubTab === 'pending' ||
+      initialSubTab === 'route_map' ||
+      initialSubTab === 'all' ||
+      initialSubTab === 'delivered' ||
+      initialSubTab === 'postponed'
+    ) {
       setInternalTab(initialSubTab);
     }
   }, [initialSubTab]);

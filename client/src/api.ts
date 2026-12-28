@@ -341,6 +341,22 @@ export const api = {
     });
   },
 
+  updateAgent(
+    id: number,
+    payload: {
+      name: string;
+      phone: string;
+      vehicleInfo?: string;
+      areas?: string[];
+      pincodes?: string[];
+    }
+  ) {
+    return request<{ id: number; name: string; phone: string; vehicle_info: string }>(`/api/agents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
   toggleAgentActive(id: number) {
     return request<{ id: number; active: number }>(`/api/agents/${id}/toggle`, {
       method: 'PATCH',

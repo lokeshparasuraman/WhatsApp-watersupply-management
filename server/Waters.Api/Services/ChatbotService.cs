@@ -21,10 +21,14 @@ public sealed class ChatbotDraft
     [JsonPropertyName("areaName")] public string? AreaName { get; set; }
     [JsonPropertyName("pincode")] public string? Pincode { get; set; }
     [JsonPropertyName("landmark")] public string? Landmark { get; set; }
+    [JsonPropertyName("lat")] public double? Lat { get; set; }
+    [JsonPropertyName("lng")] public double? Lng { get; set; }
     [JsonPropertyName("preferredDate")] public string? PreferredDate { get; set; }
     [JsonPropertyName("preferredTime")] public string? PreferredTime { get; set; }
     [JsonPropertyName("paymentMode")] public string? PaymentMode { get; set; }
 }
+
+public sealed record InboundLocation(double Lat, double Lng, string? Name = null, string? Address = null);
 
 public sealed record ChatbotReply(string Reply, string State, string? CreatedOrderCode = null);
 
@@ -80,14 +84,48 @@ public sealed partial class ChatbotService
         "7. Cancel an Active Order\n\n" +
         "Type \"Menu\" anytime to restart.";
 
-    public async Task<ChatbotReply> HandleIncomingMessageAsync(string from, string rawText)
+    public async Task<ChatbotReply> HandleIncomingMessageAsync(string from, string rawText, InboundLocation? location = null)
     {
         var text = (rawText ?? string.Empty).Trim();
         var lower = text.ToLowerInvariant();
 
-        await _whatsApp.LogInboundWhatsAppMessageAsync(from, text);
+        var logText = location is not null
+            ? (string.IsNullOrEmpty(text)
+                ? $"[Location Shared: {location.Name ?? location.Address ?? $"{location.Lat:F5}, {location.Lng:F5}"}]"
+                : $"{text} [Location: {location.Lat:F5}, {location.Lng:F5}]")
+            : text;
+        await _whatsApp.LogInboundWhatsAppMessageAsync(from, logText);
 
         var (currentState, draft) = await GetSessionAsync(from);
+
+        // Always capture shared WhatsApp location pins into the active order draft
+        if (location is not null)
+        {
+            draft.Lat = location.Lat;
+            draft.Lng = location.Lng;
+            var locLabel = string.Join(", ",
+                new[] { location.Name?.Trim(), location.Address?.Trim() }
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+            if (string.IsNullOrWhiteSpace(locLabel))
+                locLabel = $"Pinned Location ({location.Lat:F5}, {location.Lng:F5})";
+
+            if (currentState is "ASK_ADDRESS" or "ASK_SAVED_ADDRESS")
+            {
+                draft.Address = locLabel;
+                await SaveSessionAsync(from, "ASK_AREA", draft);
+                var reply = $"Location pin received!\nSaved Address: {locLabel}\n\nEnter your Area / Locality Name (e.g. Indiranagar, Koramangala, Whitefield):";
+                await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
+                return new ChatbotReply(reply, "ASK_AREA");
+            }
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                await SaveSessionAsync(from, currentState, draft);
+                var confirmPin = $"Location pin saved ({locLabel})! I will attach this exact GPS location to your delivery.";
+                await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = confirmPin });
+                return new ChatbotReply(confirmPin, currentState);
+            }
+        }
 
         // 1-Tap Repeat shortcut anywhere
         if (lower is "repeat" or "reorder")
@@ -439,8 +477,8 @@ public sealed partial class ChatbotService
 
         await SaveSessionAsync(from, "ASK_ADDRESS", draft);
         var reply = draft.OrderType == "commercial"
-            ? "Please enter the Commercial / Business Delivery Address:"
-            : "Please enter your Home Delivery Address (House/Flat No, Street):";
+            ? "Please enter the Commercial / Business Delivery Address (or share your WhatsApp Location pin):"
+            : "Please enter your Home Delivery Address (House/Flat No, Street) or share your WhatsApp Location pin:";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_ADDRESS");
     }
@@ -451,8 +489,8 @@ public sealed partial class ChatbotService
         {
             await SaveSessionAsync(from, "ASK_ADDRESS", draft);
             var askNew = draft.OrderType == "commercial"
-                ? "Please enter the new Commercial / Business Delivery Address:"
-                : "Please enter your new Delivery Address (House/Flat No, Street):";
+                ? "Please enter the new Commercial / Business Delivery Address (or share your WhatsApp Location pin):"
+                : "Please enter your new Delivery Address (House/Flat No, Street) or share your WhatsApp Location pin:";
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = askNew });
             return new ChatbotReply(askNew, "ASK_ADDRESS");
         }
@@ -595,7 +633,10 @@ public sealed partial class ChatbotService
 
         draft.PaymentMode = payMode;
         var now = DateTimeOffset.UtcNow;
-        var coords = GeoHelper.ResolveCoordinates(draft.AreaName ?? string.Empty, draft.Pincode ?? string.Empty);
+        var resolved = GeoHelper.ResolveCoordinates(draft.AreaName ?? string.Empty, draft.Pincode ?? string.Empty);
+        var coords = draft.Lat.HasValue && draft.Lng.HasValue
+            ? (Lat: draft.Lat.Value, Lng: draft.Lng.Value)
+            : resolved;
 
         await _repo.UpsertCustomerAsync(new CustomerUpsertInput
         {

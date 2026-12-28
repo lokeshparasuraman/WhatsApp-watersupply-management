@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MapPin, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { MapPin, Pencil, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
 import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
+import { useScrollLock } from '../hooks/useScrollLock';
 
 interface ManagedAgent {
   id: number;
@@ -26,6 +28,52 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
   const [pincodes, setPincodes] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const [editing, setEditing] = useState<ManagedAgent | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editVehicle, setEditVehicle] = useState('');
+  const [editAreas, setEditAreas] = useState('');
+  const [editPins, setEditPins] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+
+  useScrollLock(editing !== null);
+
+  const openEdit = (p: ManagedAgent) => {
+    setEditing(p);
+    setEditName(p.name);
+    setEditPhone(p.phone.replace(/\D/g, '').slice(-10));
+    setEditVehicle(p.vehicle_info);
+    setEditAreas(p.areas.join(', '));
+    setEditPins(p.pincodes.join(', '));
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    const digits = editPhone.replace(/\D/g, '').slice(-10);
+    if (digits.length !== 10) {
+      onNotify('Enter a valid 10-digit mobile number.');
+      return;
+    }
+    setEditBusy(true);
+    try {
+      await api.updateAgent(editing.id, {
+        name: editName.trim(),
+        phone: `+91${digits}`,
+        vehicleInfo: editVehicle.trim() || 'Delivery Van',
+        areas: editAreas.split(',').map((s) => s.trim()).filter(Boolean),
+        pincodes: editPins.split(',').map((s) => s.trim()).filter((s) => /^\d{6}$/.test(s)),
+      });
+      onNotify(`Updated partner "${editName.trim()}"`);
+      setEditing(null);
+      await load();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setEditBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -98,7 +146,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
   };
 
   return (
-    <div className="glass-panel" style={{ padding: 18, marginBottom: 18 }}>
+    <div id="manage-partners-panel" className="glass-panel" style={{ padding: 18, marginBottom: 18 }}>
       <div
         style={{
           display: 'flex',
@@ -240,6 +288,15 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 </td>
                 <td>
                   <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-soft-blue btn-sm"
+                      title="Edit partner"
+                      onClick={() => openEdit(p)}
+                    >
+                      <Pencil size={13} />
+                      Edit
+                    </button>
                     <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
                       <Power size={13} />
                       {p.active ? 'Pause' : 'Enable'}
@@ -314,7 +371,11 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 </div>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, paddingTop: 2 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, paddingTop: 2 }}>
+                <button type="button" className="btn btn-soft-blue btn-sm" onClick={() => openEdit(p)}>
+                  <Pencil size={13} />
+                  Edit
+                </button>
                 <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
                   <Power size={13} />
                   {p.active ? 'Pause' : 'Enable'}
@@ -333,6 +394,60 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
           ))}
         </div>
       </div>
+
+      {editing &&
+        createPortal(
+          <div className="modal-backdrop" onClick={() => setEditing(null)}>
+            <div className="glass-panel-strong modal-content" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <h3 style={{ fontSize: 18, fontWeight: 700 }}>Edit Delivery Partner</h3>
+                <button type="button" className="btn btn-glass btn-sm" onClick={() => setEditing(null)}>
+                  <X size={15} />
+                </button>
+              </div>
+              <form onSubmit={handleSaveEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div className="field-group">
+                  <label className="field-label">Full Name</label>
+                  <input className="glass-input" required value={editName} onChange={(e) => setEditName(e.target.value)} />
+                </div>
+                <div className="modal-two-col">
+                  <div className="field-group">
+                    <label className="field-label">Mobile Number (10 digits)</label>
+                    <input
+                      className="glass-input"
+                      required
+                      maxLength={10}
+                      inputMode="numeric"
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label">Vehicle</label>
+                    <input className="glass-input" value={editVehicle} onChange={(e) => setEditVehicle(e.target.value)} />
+                  </div>
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Areas (comma-separated)</label>
+                  <input className="glass-input" value={editAreas} onChange={(e) => setEditAreas(e.target.value)} placeholder="Indiranagar, Koramangala" />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Pincodes (comma-separated)</label>
+                  <input className="glass-input" value={editPins} onChange={(e) => setEditPins(e.target.value)} placeholder="560038, 560034" />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+                  <button type="button" className="btn btn-glass btn-sm" onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={editBusy}>
+                    {editBusy ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

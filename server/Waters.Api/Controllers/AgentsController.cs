@@ -393,6 +393,65 @@ public sealed class AgentsController : ControllerBase
         }
     }
 
+    [HttpPut("{id:long}")]
+    public async Task<IActionResult> Update(long id, [FromBody] CreateAgentRequest? body)
+    {
+        if (body is null || string.IsNullOrWhiteSpace(body.Name))
+            return BadRequest(new { error = "Partner name is required." });
+
+        if (!GeoHelper.TryNormalizeTenDigitPhone(body.Phone, out var normalizedPhone))
+            return BadRequest(new { error = "Please enter a valid 10-digit mobile number." });
+
+        var areas = (body.Areas ?? new List<string>())
+            .Select(a => a.Trim())
+            .Where(a => a.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var pins = (body.Pincodes ?? new List<string>())
+            .Select(p => p.Trim())
+            .Where(p => p.Length == 6 && p.All(char.IsDigit))
+            .Distinct()
+            .ToList();
+        var vehicle = string.IsNullOrWhiteSpace(body.VehicleInfo) ? "Delivery Van" : body.VehicleInfo.Trim();
+        var coords = GeoHelper.ResolveCoordinates(areas.FirstOrDefault() ?? string.Empty, pins.FirstOrDefault() ?? string.Empty);
+
+        try
+        {
+            await using var conn = await _dataSource.OpenConnectionAsync();
+            await using var cmd = new NpgsqlCommand("""
+                UPDATE delivery_agents
+                SET name = @name,
+                    phone = @phone,
+                    areas = @areas,
+                    pincodes = @pins,
+                    hub_lat = @lat,
+                    hub_lng = @lng,
+                    vehicle_info = @vehicle
+                WHERE id = @id
+                """, conn);
+            cmd.Parameters.AddWithValue("name", body.Name.Trim());
+            cmd.Parameters.AddWithValue("phone", normalizedPhone);
+            cmd.Parameters.AddWithValue("areas", JsonSerializer.Serialize(areas));
+            cmd.Parameters.AddWithValue("pins", JsonSerializer.Serialize(pins));
+            cmd.Parameters.AddWithValue("lat", coords.Lat);
+            cmd.Parameters.AddWithValue("lng", coords.Lng);
+            cmd.Parameters.AddWithValue("vehicle", vehicle);
+            cmd.Parameters.AddWithValue("id", id);
+
+            var affected = await cmd.ExecuteNonQueryAsync();
+            if (affected == 0)
+                return NotFound(new { error = "Delivery partner not found." });
+
+            await _repo.LogAuditAsync("owner", "agent_updated", "delivery_agent", id.ToString(), body.Name.Trim(), HttpContext.Connection.RemoteIpAddress?.ToString());
+            await _realtime.NotifyDataUpdatedAsync("agents");
+            return Ok(new { id, name = body.Name.Trim(), phone = normalizedPhone, vehicle_info = vehicle });
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Conflict(new { error = "Another delivery partner already uses this mobile number." });
+        }
+    }
+
     [HttpPatch("{id:long}/toggle")]
     public async Task<IActionResult> ToggleActive(long id)
     {

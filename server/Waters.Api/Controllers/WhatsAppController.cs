@@ -48,10 +48,10 @@ public sealed class WhatsAppController : ControllerBase
 
         try
         {
-            var (from, text) = await ExtractInboundPayloadAsync();
-            if (!string.IsNullOrEmpty(from) && !string.IsNullOrEmpty(text))
+            var (from, text, location) = await ExtractInboundPayloadAsync();
+            if (!string.IsNullOrEmpty(from) && (!string.IsNullOrEmpty(text) || location is not null))
             {
-                await _chatbot.HandleIncomingMessageAsync(from, text);
+                await _chatbot.HandleIncomingMessageAsync(from, text ?? string.Empty, location);
             }
             return Ok(new { ok = true });
         }
@@ -106,9 +106,10 @@ public sealed class WhatsAppController : ControllerBase
         return Ok(new { phone = targetPhone, messages, recentPhones });
     }
 
-    private async Task<(string? From, string? Text)> ExtractInboundPayloadAsync()
+    private async Task<(string? From, string? Text, InboundLocation? Location)> ExtractInboundPayloadAsync()
     {
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        InboundLocation? parsedLocation = null;
 
         foreach (var kv in Request.Query)
         {
@@ -132,17 +133,69 @@ public sealed class WhatsAppController : ControllerBase
                 using var doc = await JsonDocument.ParseAsync(Request.Body);
                 if (doc.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    var root = doc.RootElement;
+                    foreach (var prop in root.EnumerateObject())
                     {
-                        var val = prop.Value.ToString();
+                        var val = prop.Value.ValueKind == JsonValueKind.String ? prop.Value.GetString() : prop.Value.ToString();
                         if (!string.IsNullOrWhiteSpace(val))
                             dict[prop.Name] = val;
+                    }
+
+                    // Support nested { location: { latitude, longitude, name, address } }
+                    if (root.TryGetProperty("location", out var locObj) && locObj.ValueKind == JsonValueKind.Object)
+                    {
+                        parsedLocation = ParseLocationElement(locObj);
+                    }
+
+                    // Support WhatsApp Cloud API nested webhook format
+                    if (parsedLocation is null &&
+                        root.TryGetProperty("entry", out var entries) &&
+                        entries.ValueKind == JsonValueKind.Array &&
+                        entries.GetArrayLength() > 0)
+                    {
+                        var msg = entries[0]
+                            .TryGetProperty("changes", out var changes) && changes.ValueKind == JsonValueKind.Array && changes.GetArrayLength() > 0 &&
+                            changes[0].TryGetProperty("value", out var value) &&
+                            value.TryGetProperty("messages", out var messages) && messages.ValueKind == JsonValueKind.Array && messages.GetArrayLength() > 0
+                                ? messages[0]
+                                : default;
+                        if (msg.ValueKind == JsonValueKind.Object)
+                        {
+                            if (!dict.ContainsKey("from") && msg.TryGetProperty("from", out var mFrom))
+                                dict["from"] = mFrom.GetString() ?? string.Empty;
+                            if (!dict.ContainsKey("text") &&
+                                msg.TryGetProperty("text", out var mText) &&
+                                mText.ValueKind == JsonValueKind.Object &&
+                                mText.TryGetProperty("body", out var mBody))
+                            {
+                                dict["text"] = mBody.GetString() ?? string.Empty;
+                            }
+                            if (msg.TryGetProperty("location", out var mLoc) && mLoc.ValueKind == JsonValueKind.Object)
+                            {
+                                parsedLocation = ParseLocationElement(mLoc);
+                            }
+                        }
                     }
                 }
             }
             catch
             {
                 // Ignore malformed JSON on webhook
+            }
+        }
+
+        // Also support flat lat/lng query/form/JSON parameters
+        if (parsedLocation is null)
+        {
+            var latStr = dict.TryGetValue("latitude", out var la) ? la : (dict.TryGetValue("lat", out la) ? la : null);
+            var lngStr = dict.TryGetValue("longitude", out var ln) ? ln : (dict.TryGetValue("lng", out ln) ? ln : (dict.TryGetValue("lon", out ln) ? ln : null));
+            if (double.TryParse(latStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var flatLat) &&
+                double.TryParse(lngStr, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var flatLng) &&
+                flatLat is >= -90 and <= 90 && flatLng is >= -180 and <= 180)
+            {
+                dict.TryGetValue("location_name", out var locName);
+                dict.TryGetValue("location_address", out var locAddr);
+                parsedLocation = new InboundLocation(flatLat, flatLng, locName, locAddr);
             }
         }
 
@@ -162,14 +215,42 @@ public sealed class WhatsAppController : ControllerBase
             rawText = null;
         }
 
-        if (string.IsNullOrWhiteSpace(rawFrom) || string.IsNullOrWhiteSpace(rawText))
-            return (null, null);
+        if (string.IsNullOrWhiteSpace(rawFrom) || (string.IsNullOrWhiteSpace(rawText) && parsedLocation is null))
+            return (null, null, null);
 
         var digits = GeoHelper.ExtractDigits(rawFrom);
         if (string.IsNullOrEmpty(digits))
-            return (null, null);
+            return (null, null, null);
 
         var normalizedFrom = digits.Length == 10 ? $"+91{digits}" : $"+{digits}";
-        return (normalizedFrom, rawText.Trim());
+        return (normalizedFrom, rawText?.Trim() ?? string.Empty, parsedLocation);
+    }
+
+    private static InboundLocation? ParseLocationElement(JsonElement el)
+    {
+        if (!el.TryGetProperty("latitude", out var latEl) && !el.TryGetProperty("lat", out latEl))
+            return null;
+        if (!el.TryGetProperty("longitude", out var lngEl) && !el.TryGetProperty("lng", out lngEl))
+            return null;
+
+        if (!TryGetDouble(latEl, out var lat) || !TryGetDouble(lngEl, out var lng))
+            return null;
+        if (lat is < -90 or > 90 || lng is < -180 or > 180)
+            return null;
+
+        var name = el.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString() : null;
+        var addr = el.TryGetProperty("address", out var aEl) && aEl.ValueKind == JsonValueKind.String ? aEl.GetString() : null;
+        return new InboundLocation(lat, lng, name, addr);
+    }
+
+    private static bool TryGetDouble(JsonElement el, out double value)
+    {
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetDouble(out value))
+            return true;
+        if (el.ValueKind == JsonValueKind.String &&
+            double.TryParse(el.GetString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value))
+            return true;
+        value = 0;
+        return false;
     }
 }
