@@ -143,13 +143,21 @@ export function DeliveryDashboard({
   const loadOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getAgentOrders(selectedAgentId, selectedDate, allDates);
-      setOrders(res.data);
-      setActiveOrderModal((prev) => (prev ? res.data.find((o) => o.id === prev.id) ?? null : null));
+      const targetId = lockedAgent ? lockedAgent.id : selectedAgentId;
+      const res = await api.getAgentOrders(targetId, selectedDate, allDates, Boolean(lockedAgent));
+      // Strict isolation: when logged in as a delivery partner, show ONLY orders assigned to that partner
+      const scoped = lockedAgent
+        ? res.data.filter((o) => o.assigned_agent_id === lockedAgent.id)
+        : res.data;
+      setOrders(scoped);
+      setActiveOrderModal((prev) => (prev ? scoped.find((o) => o.id === prev.id) ?? null : null));
+    } catch (err) {
+      onNotify((err as Error).message);
+      setOrders([]);
     } finally {
       setLoading(false);
     }
-  }, [selectedAgentId, selectedDate, allDates]);
+  }, [lockedAgent, selectedAgentId, selectedDate, allDates, onNotify]);
 
   useEffect(() => {
     if (lockedAgent) setSelectedAgentId(lockedAgent.id);

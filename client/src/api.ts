@@ -269,11 +269,21 @@ export const api = {
     return request<{ data: DeliveryAgent[] }>(`/api/agents${qs}`);
   },
 
-  getAgentOrders(agentId: number, date?: string, allDates = false) {
+  getAgentOrders(agentId: number, date?: string, allDates = false, preferAgentToken = false) {
     const qs = new URLSearchParams();
     if (date) qs.set('date', date);
     if (allDates) qs.set('allDates', 'true');
-    return request<{ data: Order[] }>(`/api/agents/${agentId}/orders?${qs.toString()}`);
+    let token = '';
+    try {
+      const agentToken = localStorage.getItem('waters_delivery_token') || '';
+      const adminToken = localStorage.getItem('waters_admin_token') || '';
+      token = preferAgentToken ? (agentToken || adminToken) : (adminToken || agentToken);
+    } catch {
+      // Ignore storage access errors
+    }
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return request<{ data: Order[] }>(`/api/agents/${agentId}/orders?${qs.toString()}`, { headers });
   },
 
   requestAgentOtp(phone: string) {

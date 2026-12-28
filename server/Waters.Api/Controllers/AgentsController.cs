@@ -433,6 +433,36 @@ public sealed class AgentsController : ControllerBase
         [FromQuery] string? date = null,
         [FromQuery] bool allDates = false)
     {
+        var rawToken = ExtractBearerToken();
+        if (string.IsNullOrEmpty(rawToken))
+            return Unauthorized(new { error = "Sign in required to view assigned orders." });
+
+        var tokenHash = SecurityHelper.HashSessionToken(rawToken);
+
+        // 1. Check if token belongs to a delivery partner session
+        var sessionAgent = await _repo.GetAgentBySessionTokenHashAsync(tokenHash);
+        if (sessionAgent is not null)
+        {
+            if (sessionAgent.Id != id)
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "You can only view orders assigned to your own account." });
+
+            var ownRows = await _repo.GetAgentOrdersAsync(sessionAgent.Id, date, allDates);
+            return Ok(new { data = ownRows });
+        }
+
+        // 2. Otherwise allow only a valid, unexpired admin session
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT 1
+            FROM admin_sessions
+            WHERE token_hash = @hash AND expires_at > NOW()
+            LIMIT 1
+            """, conn);
+        cmd.Parameters.AddWithValue("hash", tokenHash);
+        var isAdmin = await cmd.ExecuteScalarAsync() is not null;
+        if (!isAdmin)
+            return Unauthorized(new { error = "Session expired. Please sign in again." });
+
         var rows = await _repo.GetAgentOrdersAsync(id, date, allDates);
         return Ok(new { data = rows });
     }
