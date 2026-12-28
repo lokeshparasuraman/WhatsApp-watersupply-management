@@ -913,40 +913,28 @@ export function DeliveryDashboard({
                                 : `PENDING · ₹${order.total_amount || 0}`}
                             </span>
                           </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: order.payment_status === 'paid' ? '1fr' : '1fr 1fr', gap: 8 }}>
-                            {order.payment_status === 'paid' ? (
-                              <button
-                                type="button"
-                                className="btn btn-glass btn-sm"
-                                style={{ color: 'var(--accent-amber)' }}
-                                disabled={updatingId === order.id}
-                                onClick={() => handlePaymentUpdate(order, 'pending')}
-                              >
-                                Mark as Pending
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-mint btn-sm"
-                                  disabled={updatingId === order.id}
-                                  onClick={() => handlePaymentUpdate(order, 'paid', 'cod')}
-                                >
-                                  <Banknote size={14} />
-                                  Paid (Cash)
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-soft-blue btn-sm"
-                                  disabled={updatingId === order.id}
-                                  onClick={() => handlePaymentUpdate(order, 'paid', 'upi')}
-                                >
-                                  <CheckCircle2 size={14} />
-                                  Paid (UPI)
-                                </button>
-                              </>
-                            )}
-                          </div>
+                          <AppleSelect<'paid_cod' | 'paid_upi' | 'pending'>
+                            ariaLabel="Payment Status"
+                            disabled={updatingId === order.id}
+                            value={
+                              order.payment_status === 'paid'
+                                ? order.payment_mode === 'upi'
+                                  ? 'paid_upi'
+                                  : 'paid_cod'
+                                : 'pending'
+                            }
+                            style={{ width: '100%' }}
+                            options={[
+                              { value: 'paid_cod', label: 'Paid — Cash (COD)' },
+                              { value: 'paid_upi', label: 'Paid — UPI' },
+                              { value: 'pending', label: 'Pending' },
+                            ]}
+                            onChange={(next) => {
+                              if (next === 'paid_cod') void handlePaymentUpdate(order, 'paid', 'cod');
+                              else if (next === 'paid_upi') void handlePaymentUpdate(order, 'paid', 'upi');
+                              else void handlePaymentUpdate(order, 'pending');
+                            }}
+                          />
                         </div>
                       )}
                     </div>
