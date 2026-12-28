@@ -206,16 +206,16 @@
 /* Hero showcase section */
 .lp-hero {
   position: relative;
-  padding: 68px 22px 56px;
+  padding: clamp(28px, 3.8vw, 44px) 22px clamp(20px, 2.8vw, 30px);
   text-align: center;
-  background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(186, 230, 253, 0.36) 0%, rgba(255, 255, 255, 0) 70%),
-    linear-gradient(180deg, #fbfbfd 0%, #ffffff 100%);
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(186, 230, 253, 0.36) 0%, rgba(255, 255, 255, 0) 75%),
+    #ffffff;
   overflow: hidden;
 }
 
 [data-theme='dark'] .lp-hero {
-  background: radial-gradient(ellipse 75% 50% at 50% 0%, rgba(14, 165, 233, 0.16) 0%, rgba(0, 0, 0, 0) 70%),
-    linear-gradient(180deg, #000000 0%, #090b10 100%);
+  background: radial-gradient(ellipse 75% 58% at 50% 0%, rgba(14, 165, 233, 0.18) 0%, rgba(0, 0, 0, 0) 75%),
+    #000000;
 }
 
 .lp-hero-inner {
@@ -240,10 +240,10 @@
 }
 
 .lp-hero-title {
-  font-size: clamp(40px, 6.2vw, 76px);
+  font-size: clamp(32px, 4.4vw, 56px);
   font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 1.04;
+  line-height: 1.05;
   max-width: 860px;
   margin: 0 auto;
   color: #1d1d1f;
@@ -268,13 +268,13 @@
 }
 
 .lp-hero-subtitle {
-  font-size: clamp(17px, 2vw, 22px);
+  font-size: clamp(15px, 1.5vw, 18.5px);
   font-weight: 400;
   line-height: 1.45;
   letter-spacing: -0.015em;
   color: #6e6e73;
   max-width: 680px;
-  margin: 18px auto 0;
+  margin: 12px auto 0;
 }
 
 [data-theme='dark'] .lp-hero-subtitle {
@@ -282,7 +282,7 @@
 }
 
 .lp-hero-ctas {
-  margin-top: 28px;
+  margin-top: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -460,8 +460,8 @@
 
 /* Section Container */
 .lp-section {
-  padding: clamp(52px, 7vw, 92px) clamp(16px, 3vw, 28px);
-  scroll-margin-top: 60px;
+  padding: clamp(20px, 2.5vw, 32px) clamp(16px, 3vw, 28px) clamp(40px, 5vw, 64px);
+  scroll-margin-top: 48px;
 }
 
 .lp-section-alt {

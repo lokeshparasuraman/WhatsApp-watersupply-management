@@ -6,6 +6,7 @@ import type { DeliveryAgent } from '../types';
 import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useTheme } from '../hooks/useTheme';
+import { BrandLogo } from './BrandLogo';
 
 const TOKEN_STORAGE_KEY = 'waters_delivery_token';
 
@@ -288,10 +289,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
               onClick={() => selectFilter('pending')}
               onMouseEnter={() => setHoveredNav(null)}
             >
-              <span className="apple-brand-icon">
-                <Droplets size={15} />
-              </span>
-              <span>Waters</span>
+              <BrandLogo size="sm" />
             </button>
 
             {/* Desktop centered navigation links */}

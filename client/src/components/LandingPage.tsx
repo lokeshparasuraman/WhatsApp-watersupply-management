@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import '../landing.css';
 import { api } from '../api';
+import { BrandLogo } from './BrandLogo';
 import { useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type OrderStatus } from '../types';
 import { useScrollLock } from '../hooks/useScrollLock';
@@ -41,7 +42,7 @@ export interface StoreProduct {
   volumeBadge: string;
   unitCount: string;
   unitLabel: string;
-  category: 'returnable' | 'carry' | 'cases';
+  category: 'returnable' | 'cases';
   isReturnable: boolean;
   price: number;
   priceUnit: string;
@@ -63,40 +64,6 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'returnable',
     isReturnable: true,
     price: 45,
-    priceUnit: 'Per Jar',
-    inStock: true,
-  },
-  {
-    id: '10l-jar',
-    canSize: '10L Can',
-    image: '/products/10l.jpg',
-    title: '10 L Packaged Drinking Water',
-    packMeta: '10 Litre',
-    subtitle: 'Balanced mid-size jar with integrated side-neck carry handle for easy pouring.',
-    topTag: 'Handled Jar',
-    volumeBadge: '10 L',
-    unitCount: '1',
-    unitLabel: 'Jar',
-    category: 'returnable',
-    isReturnable: true,
-    price: 30,
-    priceUnit: 'Per Jar',
-    inStock: true,
-  },
-  {
-    id: '5l-jar',
-    canSize: '5L Jar',
-    image: '/products/5l.jpg',
-    title: '5 L Packaged Drinking Water',
-    packMeta: '5 Litre',
-    subtitle: 'Compact contoured vessel with sturdy top carry loop for travel and gatherings.',
-    topTag: 'Easy Carry',
-    volumeBadge: '5 L',
-    unitCount: '1',
-    unitLabel: 'Jar',
-    category: 'carry',
-    isReturnable: false,
-    price: 25,
     priceUnit: 'Per Jar',
     inStock: true,
   },
@@ -140,7 +107,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     image: '/products/500ml.jpg',
     title: '500 ml Packaged Drinking Water',
     packMeta: 'Case of 24 Bottles',
-    subtitle: 'Twenty-four compact unbranded bottles for meetings, hospitality, and events.',
+    subtitle: 'Twenty-four compact sealed bottles for meetings, hospitality, and events.',
     topTag: 'Events Pack',
     volumeBadge: '500 ml',
     unitCount: '24',
@@ -148,6 +115,23 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
     category: 'cases',
     isReturnable: false,
     price: 135,
+    priceUnit: 'Per Case',
+    inStock: true,
+  },
+  {
+    id: '300ml-case',
+    canSize: '300ml Case (24)',
+    image: '/products/500ml.jpg',
+    title: '300 ml Packaged Drinking Water',
+    packMeta: 'Case of 24 Mini Bottles',
+    subtitle: 'Compact 300 ml bottles ideal for functions, travel, and conferences.',
+    topTag: 'Mini Pack',
+    volumeBadge: '300 ml',
+    unitCount: '24',
+    unitLabel: 'Bottles',
+    category: 'cases',
+    isReturnable: false,
+    price: 110,
     priceUnit: 'Per Case',
     inStock: true,
   },
@@ -169,7 +153,7 @@ const TRACK_STEPS: Array<{ key: OrderStatus; label: string }> = [
   { key: 'delivered', label: 'Delivered' },
 ];
 
-type FilterCategory = 'all' | 'returnable' | 'carry' | 'cases';
+type FilterCategory = 'all' | 'returnable' | 'cases';
 
 interface LandingPageProps {
   onNavigateRoute: (path: string) => void;
@@ -345,10 +329,31 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
       .then((res) => {
         if (cancelled) return;
         if (res.products?.length) {
-          setProducts((prev) =>
-            prev.map((item) => {
-              const live = res.products.find((p) => p.canSize === item.canSize);
-              return live ? { ...item, price: live.price, inStock: live.inStock } : item;
+          setProducts(
+            res.products.map((p) => {
+              const existing = DEFAULT_PRODUCTS.find(
+                (d) =>
+                  d.canSize.toLowerCase() === p.canSize.toLowerCase() ||
+                  d.volumeBadge.toLowerCase().replace(/\s+/g, '') === p.volumeBadge.toLowerCase().replace(/\s+/g, '')
+              );
+              const imgFromApi = (p as { image?: string }).image;
+              return {
+                id: p.id,
+                canSize: p.canSize,
+                image: imgFromApi || existing?.image || '/products/20l.jpg',
+                title: p.title || existing?.title || p.canSize,
+                packMeta: existing?.packMeta || p.packBadge,
+                subtitle: existing?.subtitle || `Pure packaged drinking water (${p.packBadge}).`,
+                topTag: existing?.topTag || (p.isReturnable ? 'Returnable Jar' : 'Sealed Pack'),
+                volumeBadge: p.volumeBadge || existing?.volumeBadge || p.canSize,
+                unitCount: existing?.unitCount || '1',
+                unitLabel: existing?.unitLabel || p.packBadge,
+                category: p.isReturnable ? 'returnable' : 'cases',
+                isReturnable: p.isReturnable,
+                price: p.price,
+                priceUnit: existing?.priceUnit || (p.isReturnable ? 'Per Jar' : 'Per Case'),
+                inStock: p.inStock,
+              };
             })
           );
         }
@@ -576,10 +581,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             className="lp-brand"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <span className="lp-brand-mark">
-              <Droplets size={14} strokeWidth={2.1} />
-            </span>
-            <span>Waters</span>
+            <BrandLogo size="sm" />
           </button>
 
           <div className="lp-nav-links">
@@ -655,12 +657,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
       {createPortal(
         <div className={`apple-fs-menu ${mobileNavOpen ? 'open' : ''}`} aria-hidden={!mobileNavOpen}>
           <div className="apple-fs-menu-topbar">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 15 }}>
-              <span className="lp-brand-mark">
-                <Droplets size={13} strokeWidth={2.1} />
-              </span>
-              <span>Waters</span>
-            </span>
+            <BrandLogo size="sm" />
             <button
               type="button"
               className="apple-fs-close-btn"
@@ -767,7 +764,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           </h1>
 
           <p className="lp-hero-subtitle">
-            Clean, mineral-balanced drinking water in 20 L, 10 L, 5 L jars and bottle cases. Same-day doorstep delivery.
+            Clean, mineral-balanced drinking water in 20 L jars and 2 L, 1 L, 500 ml &amp; 300 ml bottles. Same-day doorstep delivery.
           </p>
 
           <div className="lp-hero-ctas">
@@ -787,72 +784,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               <span>View Products</span>
               <ChevronRight size={17} />
             </button>
-          </div>
-
-          {/* Studio Trio Pedestal (20L · 10L · 5L Unbranded Blue-Theme Vessels) */}
-          <div className="lp-hero-stage">
-            <div className="lp-hero-vessels">
-              <div
-                className="lp-hero-vessel-item"
-                onClick={() => handleQuickOrder(products[0])}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[0])}
-              >
-                <div className="lp-hero-vessel-img-wrap">
-                  <img src={products[0].image} alt={products[0].title} className="lp-hero-vessel-img" loading="eager" />
-                </div>
-                <span className="lp-hero-vessel-cap">20 L Dispenser Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[0].price}/- · Returnable</span>
-              </div>
-
-              <div
-                className="lp-hero-vessel-item"
-                onClick={() => handleQuickOrder(products[1])}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[1])}
-              >
-                <div className="lp-hero-vessel-img-wrap">
-                  <img src={products[1].image} alt={products[1].title} className="lp-hero-vessel-img" loading="eager" />
-                </div>
-                <span className="lp-hero-vessel-cap">10 L Family Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[1].price}/- · Built-in Handle</span>
-              </div>
-
-              <div
-                className="lp-hero-vessel-item"
-                onClick={() => handleQuickOrder(products[2])}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && handleQuickOrder(products[2])}
-              >
-                <div className="lp-hero-vessel-img-wrap">
-                  <img src={products[2].image} alt={products[2].title} className="lp-hero-vessel-img" loading="eager" />
-                </div>
-                <span className="lp-hero-vessel-cap">5 L Carry Jar</span>
-                <span className="lp-hero-vessel-sub">₹{products[2].price}/- · Travel Ready</span>
-              </div>
-            </div>
-
-            <div className="lp-hero-metrics">
-              <div>
-                <div className="lp-metric-val">65–95 mg/L</div>
-                <div className="lp-metric-lbl">TDS Level</div>
-              </div>
-              <div>
-                <div className="lp-metric-val">7.4 pH</div>
-                <div className="lp-metric-lbl">Balanced pH</div>
-              </div>
-              <div>
-                <div className="lp-metric-val">RO + UV</div>
-                <div className="lp-metric-lbl">Purification</div>
-              </div>
-              <div>
-                <div className="lp-metric-val">2-Hour</div>
-                <div className="lp-metric-lbl">Delivery Slots</div>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -885,8 +816,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 onChange={setFilter}
                 items={[
                   { id: 'all', label: 'All Products', badge: products.length },
-                  { id: 'returnable', label: '20 L & 10 L Jars' },
-                  { id: 'carry', label: '5 L Carry Jars' },
+                  { id: 'returnable', label: '20 L Jars' },
                   { id: 'cases', label: 'Bottle Cases' },
                 ]}
               />
@@ -1103,7 +1033,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 featured: false,
                 perks: [
                   'Scheduled weekly doorstep delivery',
-                  'Combine 20 L, 10 L, or 1 L cases',
+                  'Combine 20 L jars, 2 L, 1 L, or 500 ml cases',
                   'UPI, Wallet, or Cash on Delivery',
                   'Ideal for individuals & compact homes',
                 ],
@@ -1420,9 +1350,14 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
       {/* Minimal directory footer */}
       <footer className="lp-footer">
         <div className="lp-container">
+          <div style={{ marginBottom: 14 }}>
+            <BrandLogo size="md" showSubtitle />
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+              Sizes: 300 ml · 500 ml · 1 L · 2 L · 20 L
+            </div>
+          </div>
           <p className="lp-footer-note">
-            Packaged drinking water supplied in sanitized jars and sealed cases with same-day delivery across active
-            service areas.
+            Pure, hygienically packaged drinking water supplied in sanitized 20 L jars and sealed cases with same-day delivery.
           </p>
 
           <div className="lp-footer-cols">
@@ -1437,17 +1372,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     scrollToSection('lineup');
                   }}
                 >
-                  20 L & 10 L Returnable Jars
-                </button>
-                <button
-                  type="button"
-                  className="lp-footer-link"
-                  onClick={() => {
-                    setFilter('carry');
-                    scrollToSection('lineup');
-                  }}
-                >
-                  5 L Easy-Carry Jars
+                  20 L Returnable Jars
                 </button>
                 <button
                   type="button"
@@ -1457,7 +1382,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                     scrollToSection('lineup');
                   }}
                 >
-                  2 L, 1 L & 500 ml Cases
+                  2 L, 1 L, 500 ml &amp; 300 ml Cases
                 </button>
               </div>
             </div>

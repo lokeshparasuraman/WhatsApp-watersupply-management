@@ -22,14 +22,14 @@ interface RevenuePageProps {
 }
 
 export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
-  const [period, setPeriod] = useState<'day' | 'month' | 'year'>(
-    initialPeriod === 'month' || initialPeriod === 'year' ? initialPeriod : 'day'
+  const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'year'>(
+    initialPeriod === 'week' || initialPeriod === 'month' || initialPeriod === 'year' ? initialPeriod : 'day'
   );
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getRevenue>> | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (initialPeriod === 'day' || initialPeriod === 'month' || initialPeriod === 'year') {
+    if (initialPeriod === 'day' || initialPeriod === 'week' || initialPeriod === 'month' || initialPeriod === 'year') {
       setPeriod(initialPeriod);
     }
   }, [initialPeriod]);
@@ -61,6 +61,10 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
   });
 
   const formatBucket = (bucket: string) => {
+    if (period === 'week' && /^\d{4}-W\d{2}$/.test(bucket)) {
+      const [y, w] = bucket.split('-W');
+      return `Week ${Number(w)}, ${y}`;
+    }
     if (period === 'month' && /^\d{4}-\d{2}$/.test(bucket)) {
       const [y, m] = bucket.split('-');
       return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('en-IN', {
@@ -132,12 +136,13 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
-          <SlidingPillTabs<'day' | 'month' | 'year'>
+          <SlidingPillTabs<'day' | 'week' | 'month' | 'year'>
             ariaLabel="Revenue period"
             value={period}
             onChange={setPeriod}
             items={[
               { id: 'day', label: 'Per Day' },
+              { id: 'week', label: 'Per Week' },
               { id: 'month', label: 'Per Month' },
               { id: 'year', label: 'Per Year' },
             ]}
@@ -229,7 +234,14 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 10, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>
-              Sales Trend — {period === 'day' ? 'Per Day' : period === 'month' ? 'Per Month' : 'Per Year'}
+              Sales Trend —{' '}
+              {period === 'day'
+                ? 'Per Day'
+                : period === 'week'
+                  ? 'Per Week'
+                  : period === 'month'
+                    ? 'Per Month'
+                    : 'Per Year'}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
               Excludes cancelled orders · Indexed PostgreSQL aggregation ({data?.queryTimeMs ?? 0} ms)

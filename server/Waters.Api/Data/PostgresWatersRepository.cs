@@ -691,7 +691,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
     public async Task<RevenueResponse> GetRevenueAsync(string period)
     {
         var sw = Stopwatch.StartNew();
-        var normalizedPeriod = period is "month" or "year" ? period : "day";
+        var normalizedPeriod = period is "week" or "month" or "year" ? period : "day";
         var nowUtc = DateTimeOffset.UtcNow;
         var todayPrefix = nowUtc.ToString("yyyy-MM-dd");
         var monthPrefix = nowUtc.ToString("yyyy-MM");
@@ -758,8 +758,20 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         summary.EstimatedGrossProfit = Math.Round(grossRevenue - procurementSpend, 2);
         summary.GrossMarginPct = grossRevenue > 0 ? Math.Round(((grossRevenue - procurementSpend) / grossRevenue) * 100.0, 1) : 0;
 
-        var fmt = normalizedPeriod == "day" ? "YYYY-MM-DD" : normalizedPeriod == "month" ? "YYYY-MM" : "YYYY";
-        var maxRows = normalizedPeriod == "day" ? 14 : normalizedPeriod == "month" ? 12 : 6;
+        var fmt = normalizedPeriod switch
+        {
+            "week" => "IYYY-\"W\"IW",
+            "month" => "YYYY-MM",
+            "year" => "YYYY",
+            _ => "YYYY-MM-DD",
+        };
+        var maxRows = normalizedPeriod switch
+        {
+            "day" => 14,
+            "week" => 12,
+            "month" => 12,
+            _ => 6,
+        };
 
         double avgUnitCost = 0;
         await using (var avgCostCmd = new NpgsqlCommand(

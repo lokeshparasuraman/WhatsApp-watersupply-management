@@ -100,81 +100,138 @@ public sealed class PublicController : ControllerBase
             return match is null || match.QuantityOnHand > 0;
         }
 
-        var products = new[]
-        {
-            new
+        var products = stockItems.Count > 0
+            ? stockItems
+                .OrderBy(i => i.Id)
+                .Select(i =>
+                {
+                    var lower = i.ItemName.ToLowerInvariant();
+                    var isReturnable = i.IsReturnable || lower.Contains("20l") || lower.Contains("20 l");
+                    var image = lower.Contains("300ml") || lower.Contains("300 ml")
+                        ? "/products/500ml.jpg"
+                        : lower.Contains("500ml") || lower.Contains("500 ml")
+                            ? "/products/500ml.jpg"
+                            : lower.Contains("1l") || lower.Contains("1 l")
+                                ? "/products/1l.jpg"
+                                : lower.Contains("2l") || lower.Contains("2 l")
+                                    ? "/products/2l.jpg"
+                                    : lower.Contains("5l") || lower.Contains("5 l")
+                                        ? "/products/5l.jpg"
+                                        : lower.Contains("10l") || lower.Contains("10 l")
+                                            ? "/products/10l.jpg"
+                                            : "/products/20l.jpg";
+
+                    var volBadge = lower.Contains("300ml") || lower.Contains("300 ml")
+                        ? "300 ml"
+                        : lower.Contains("500ml") || lower.Contains("500 ml")
+                            ? "500 ml"
+                            : lower.Contains("20l") || lower.Contains("20 l")
+                                ? "20 L"
+                                : lower.Contains("10l") || lower.Contains("10 l")
+                                    ? "10 L"
+                                    : lower.Contains("5l") || lower.Contains("5 l")
+                                        ? "5 L"
+                                        : lower.Contains("2l") || lower.Contains("2 l")
+                                            ? "2 L"
+                                            : lower.Contains("1l") || lower.Contains("1 l")
+                                                ? "1 L"
+                                                : i.Unit;
+
+                    var packBadge = lower.Contains("300ml") || lower.Contains("300 ml")
+                        ? "24 Bottles"
+                        : lower.Contains("500ml") || lower.Contains("500 ml")
+                            ? "24 Bottles"
+                            : lower.Contains("1l") || lower.Contains("1 l")
+                                ? "12 Bottles"
+                                : lower.Contains("2l") || lower.Contains("2 l")
+                                    ? "9 Bottles"
+                                    : lower.Contains("20l") || lower.Contains("20 l")
+                                        ? "1 Jar"
+                                        : (string.IsNullOrWhiteSpace(i.Unit) ? "Unit" : i.Unit);
+
+                    return new
+                    {
+                        id = $"stock-{i.Id}",
+                        canSize = i.ItemName,
+                        title = i.ItemName,
+                        image,
+                        volumeBadge = volBadge,
+                        packBadge,
+                        category = isReturnable ? "returnable" : "cases",
+                        isReturnable,
+                        price = i.SellingPrice > 0 ? i.SellingPrice : PricingHelper.GetCanUnitPrice(i.ItemName),
+                        inStock = i.QuantityOnHand > 0,
+                    };
+                })
+                .ToArray()
+            : new[]
             {
-                id = "20l-jar",
-                canSize = "20L Can",
-                title = "20 L Packaged Drinking Water",
-                volumeBadge = "20 L",
-                packBadge = "1 Jar",
-                category = "returnable",
-                isReturnable = true,
-                price = ResolvePrice("20L Can", "20L"),
-                inStock = ResolveAvailability("20L"),
-            },
-            new
-            {
-                id = "10l-jar",
-                canSize = "10L Can",
-                title = "10 L Packaged Drinking Water",
-                volumeBadge = "10 L",
-                packBadge = "1 Jar",
-                category = "returnable",
-                isReturnable = true,
-                price = ResolvePrice("10L Can", "10L"),
-                inStock = ResolveAvailability("10L"),
-            },
-            new
-            {
-                id = "5l-jar",
-                canSize = "5L Jar",
-                title = "5 L Packaged Drinking Water",
-                volumeBadge = "5 L",
-                packBadge = "1 Jar",
-                category = "carry",
-                isReturnable = false,
-                price = ResolvePrice("5L Jar", "5L"),
-                inStock = ResolveAvailability("5L"),
-            },
-            new
-            {
-                id = "2l-case",
-                canSize = "2L Case (9)",
-                title = "2 L Packaged Drinking Water",
-                volumeBadge = "2 L",
-                packBadge = "9 Bottles",
-                category = "cases",
-                isReturnable = false,
-                price = ResolvePrice("2L Case (9)", "2L"),
-                inStock = ResolveAvailability("2L"),
-            },
-            new
-            {
-                id = "1l-case",
-                canSize = "1L Case (12)",
-                title = "1 L Packaged Drinking Water",
-                volumeBadge = "1 L",
-                packBadge = "12 Bottles",
-                category = "cases",
-                isReturnable = false,
-                price = ResolvePrice("1L Case (12)", "1L"),
-                inStock = ResolveAvailability("1L"),
-            },
-            new
-            {
-                id = "500ml-case",
-                canSize = "500ml Case (24)",
-                title = "500 ml Packaged Drinking Water",
-                volumeBadge = "500 ml",
-                packBadge = "24 Bottles",
-                category = "cases",
-                isReturnable = false,
-                price = ResolvePrice("500ml Case (24)", "500ml"),
-                inStock = ResolveAvailability("500ml"),
-            },
-        };
+                new
+                {
+                    id = "20l-jar",
+                    canSize = "20L Can",
+                    title = "20 L Packaged Drinking Water",
+                    image = "/products/20l.jpg",
+                    volumeBadge = "20 L",
+                    packBadge = "1 Jar",
+                    category = "returnable",
+                    isReturnable = true,
+                    price = ResolvePrice("20L Can", "20L"),
+                    inStock = ResolveAvailability("20L"),
+                },
+                new
+                {
+                    id = "2l-case",
+                    canSize = "2L Case (9)",
+                    title = "2 L Packaged Drinking Water",
+                    image = "/products/2l.jpg",
+                    volumeBadge = "2 L",
+                    packBadge = "9 Bottles",
+                    category = "cases",
+                    isReturnable = false,
+                    price = ResolvePrice("2L Case (9)", "2L"),
+                    inStock = ResolveAvailability("2L"),
+                },
+                new
+                {
+                    id = "1l-case",
+                    canSize = "1L Case (12)",
+                    title = "1 L Packaged Drinking Water",
+                    image = "/products/1l.jpg",
+                    volumeBadge = "1 L",
+                    packBadge = "12 Bottles",
+                    category = "cases",
+                    isReturnable = false,
+                    price = ResolvePrice("1L Case (12)", "1L"),
+                    inStock = ResolveAvailability("1L"),
+                },
+                new
+                {
+                    id = "500ml-case",
+                    canSize = "500ml Case (24)",
+                    title = "500 ml Packaged Drinking Water",
+                    image = "/products/500ml.jpg",
+                    volumeBadge = "500 ml",
+                    packBadge = "24 Bottles",
+                    category = "cases",
+                    isReturnable = false,
+                    price = ResolvePrice("500ml Case (24)", "500ml"),
+                    inStock = ResolveAvailability("500ml"),
+                },
+                new
+                {
+                    id = "300ml-case",
+                    canSize = "300ml Case (24)",
+                    title = "300 ml Packaged Drinking Water",
+                    image = "/products/500ml.jpg",
+                    volumeBadge = "300 ml",
+                    packBadge = "24 Bottles",
+                    category = "cases",
+                    isReturnable = false,
+                    price = ResolvePrice("300ml Case (24)", "300ml"),
+                    inStock = ResolveAvailability("300ml"),
+                },
+            };
 
         var payload = new { products, zones };
         _cache.Set(LiveCacheKeys.PublicCatalog, payload, TimeSpan.FromSeconds(30));

@@ -232,6 +232,7 @@ public sealed class OrdersController : ControllerBase
     {
         var normalized = period?.Trim().ToLowerInvariant() switch
         {
+            "week" => "week",
             "month" => "month",
             "year" => "year",
             _ => "day",

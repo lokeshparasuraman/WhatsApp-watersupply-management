@@ -133,7 +133,7 @@ export const api = {
     return request<OrderStats>('/api/orders/stats');
   },
 
-  getRevenue(period: 'day' | 'month' | 'year' = 'day') {
+  getRevenue(period: 'day' | 'week' | 'month' | 'year' = 'day') {
     return request<{
       period: 'day' | 'month' | 'year';
       summary: {

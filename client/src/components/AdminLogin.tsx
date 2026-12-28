@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun, User } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Moon, Sun, User } from 'lucide-react';
 import { api } from '../api';
 import { useTheme } from '../hooks/useTheme';
+import { BrandLogo } from './BrandLogo';
 
 export interface AdminProfile {
   id: number;
@@ -79,21 +80,8 @@ export function AdminLogin({ configured, onAuthenticated, onBackHome }: AdminLog
         </button>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', marginTop: 18, marginBottom: 24 }}>
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 16,
-              background: 'linear-gradient(135deg, #0071e3 0%, #38bdf8 100%)',
-              color: '#fff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 10px 24px rgba(0, 113, 227, 0.25)',
-              marginBottom: 14,
-            }}
-          >
-            <ShieldCheck size={24} />
+          <div style={{ marginBottom: 16 }}>
+            <BrandLogo size="lg" showSubtitle align="center" />
           </div>
 
           <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: '-0.03em' }}>

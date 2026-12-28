@@ -84,6 +84,7 @@ public static class LiveCacheKeys
     {
         cache.Remove(OrderStats);
         cache.Remove(Revenue("day"));
+        cache.Remove(Revenue("week"));
         cache.Remove(Revenue("month"));
         cache.Remove(Revenue("year"));
     }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Droplets, LogOut, Moon, Store, Sun, X } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { BrandLogo } from './BrandLogo';
 import { useTheme } from '../hooks/useTheme';
 
 export type ActiveTab = 'owner' | 'revenue' | 'inventory' | 'intelligence' | 'ledger' | 'delivery' | 'alerts';
@@ -70,6 +71,7 @@ const NAV_CONFIG: NavItemConfig[] = [
         eyebrow: 'Sales Reports',
         links: [
           { label: 'Per Day Revenue', tab: 'revenue', subTab: 'day' },
+          { label: 'Per Week Revenue', tab: 'revenue', subTab: 'week' },
           { label: 'Per Month Revenue', tab: 'revenue', subTab: 'month' },
           { label: 'Per Year Revenue', tab: 'revenue', subTab: 'year' },
         ],
@@ -308,10 +310,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront, on
             onClick={() => handleSelect('owner', 'all')}
             onMouseEnter={() => setHoveredId(null)}
           >
-            <span className="apple-brand-icon">
-              <Droplets size={15} />
-            </span>
-            <span>Waters</span>
+            <BrandLogo size="sm" />
           </button>
 
           <div className="apple-nav-items" role="menubar">
