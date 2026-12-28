@@ -3,8 +3,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   CheckCircle2,
+  Crosshair,
   LocateFixed,
   MapPin,
+  Maximize2,
   MessageCircle,
   Navigation,
   Phone,
@@ -64,15 +66,42 @@ function getWhatsAppUrl(order: Order): string {
   return `https://wa.me/${phone}?text=${msg}`;
 }
 
-function orderByNearest(stops: Order[], start: { lat: number; lng: number } | null): Order[] {
+function computeRouteDistance(stops: Order[], start: { lat: number; lng: number } | null): number {
+  const geo = stops.filter((o) => o.lat != null && o.lng != null);
+  if (geo.length === 0) return 0;
+  let total = 0;
+  let prevLat = start ? start.lat : (geo[0].lat as number);
+  let prevLng = start ? start.lng : (geo[0].lng as number);
+  for (let i = start ? 0 : 1; i < geo.length; i++) {
+    const curLat = geo[i].lat as number;
+    const curLng = geo[i].lng as number;
+    total += haversineKm(prevLat, prevLng, curLat, curLng);
+    prevLat = curLat;
+    prevLng = curLng;
+  }
+  return total;
+}
+
+/**
+ * Distance optimizer from start point through all active stops to the end order:
+ * 1) Builds an initial tour using Nearest-Neighbor from the starting coordinate.
+ * 2) Runs 2-Opt local search to reverse crossed sub-segments and shorten total distance.
+ */
+function optimizeRouteTwoOpt(stops: Order[], start: { lat: number; lng: number } | null): Order[] {
   const withCoords = stops.filter((o) => o.lat != null && o.lng != null);
   const withoutCoords = stops.filter((o) => o.lat == null || o.lng == null);
-  if (withCoords.length <= 1 || !start) return [...withCoords, ...withoutCoords];
+  if (withCoords.length <= 2) return [...withCoords, ...withoutCoords];
 
+  // Step 1: Nearest-Neighbor seed
   const remaining = [...withCoords];
-  const result: Order[] = [];
-  let curLat = start.lat;
-  let curLng = start.lng;
+  const tour: Order[] = [];
+  let curLat = start ? start.lat : (remaining[0].lat as number);
+  let curLng = start ? start.lng : (remaining[0].lng as number);
+
+  if (!start) {
+    const [first] = remaining.splice(0, 1);
+    tour.push(first);
+  }
 
   while (remaining.length > 0) {
     let bestIdx = 0;
@@ -85,18 +114,47 @@ function orderByNearest(stops: Order[], start: { lat: number; lng: number } | nu
       }
     }
     const [picked] = remaining.splice(bestIdx, 1);
-    result.push(picked);
+    tour.push(picked);
     curLat = picked.lat as number;
     curLng = picked.lng as number;
   }
 
-  return [...result, ...withoutCoords];
+  // Step 2: 2-Opt untangling (open path from start -> stop 1 -> ... -> end stop)
+  let improved = true;
+  let guard = 0;
+  let bestDistance = computeRouteDistance(tour, start);
+  const minSwapIndex = start ? 0 : 1;
+
+  while (improved && guard < 40) {
+    improved = false;
+    guard++;
+    for (let i = minSwapIndex; i < tour.length - 1; i++) {
+      for (let k = i + 1; k < tour.length; k++) {
+        const candidate = [
+          ...tour.slice(0, i),
+          ...tour.slice(i, k + 1).reverse(),
+          ...tour.slice(k + 1),
+        ];
+        const candidateDistance = computeRouteDistance(candidate, start);
+        if (candidateDistance + 0.01 < bestDistance) {
+          tour.splice(0, tour.length, ...candidate);
+          bestDistance = candidateDistance;
+          improved = true;
+        }
+      }
+    }
+  }
+
+  return [...tour, ...withoutCoords];
 }
 
 export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewProps) {
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const markerRefs = useRef<Map<number, L.Marker>>(new Map());
+  const boundsPointsRef = useRef<L.LatLngExpression[]>([]);
+  const stopRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const [sortMode, setSortMode] = useState<'nearest' | 'assigned'>('nearest');
   const [liveGps, setLiveGps] = useState<LatLng | null>(null);
@@ -155,7 +213,7 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
       (a, b) => (a.route_sequence ?? 9999) - (b.route_sequence ?? 9999) || a.id - b.id
     );
     const activeOrdered =
-      sortMode === 'nearest' ? orderByNearest(activeStops, startPoint) : seqBase;
+      sortMode === 'nearest' ? optimizeRouteTwoOpt(activeStops, startPoint) : seqBase;
 
     const allInOrder = [...activeOrdered, ...completedStops];
     let prevLat = startPoint?.lat ?? null;
@@ -202,6 +260,14 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
     const activeEntries = orderedRoute.filter((s) => !s.isDone);
     const lastWithTotal = [...activeEntries].reverse().find((s) => s.totalKm != null);
     const totalKm = lastWithTotal?.totalKm ?? 0;
+    const assignedBase = [...activeStops].sort(
+      (a, b) => (a.route_sequence ?? 9999) - (b.route_sequence ?? 9999) || a.id - b.id
+    );
+    const baselineKm = computeRouteDistance(assignedBase, startPoint);
+    const savedKm =
+      sortMode === 'nearest' && baselineKm > totalKm + 0.1
+        ? Number((baselineKm - totalKm).toFixed(1))
+        : 0;
     // Average city speed ~22 km/h + ~4 min stop handling per delivery
     const estMins =
       activeEntries.length > 0 ? Math.max(5, Math.round((totalKm / 22) * 60 + activeEntries.length * 4)) : 0;
@@ -209,9 +275,10 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
       remaining: activeEntries.length,
       completed: completedStops.length,
       totalKm: Number(totalKm.toFixed(1)),
+      savedKm,
       estMins,
     };
-  }, [orderedRoute, completedStops.length]);
+  }, [orderedRoute, activeStops, startPoint, sortMode, completedStops.length]);
 
   const multiStopGoogleUrl = useMemo(() => {
     const active = orderedRoute.filter((s) => !s.isDone).map((s) => s.order);
@@ -291,6 +358,7 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
     if (!map || !group) return;
 
     group.clearLayers();
+    markerRefs.current.clear();
     const boundsPoints: L.LatLngExpression[] = [];
     const activeLinePoints: L.LatLngExpression[] = [];
 
@@ -310,6 +378,10 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
         .addTo(group);
     }
 
+    const activeGeoEntries = orderedRoute.filter((e) => !e.isDone && e.hasCoords);
+    const lastActiveOrderId =
+      activeGeoEntries.length >= 2 ? activeGeoEntries[activeGeoEntries.length - 1].order.id : null;
+
     orderedRoute.forEach((entry) => {
       const { order, stepNumber, legKm, isNext, isDone, hasCoords } = entry;
       if (!hasCoords) return;
@@ -318,17 +390,19 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
       boundsPoints.push(latLng);
       if (!isDone) activeLinePoints.push(latLng);
 
-      const pinClass = isDone ? 'done' : isNext ? 'next' : 'pending';
+      const isEnd = order.id === lastActiveOrderId;
+      const pinClass = isDone ? 'done' : isNext ? 'next' : isEnd ? 'end' : 'pending';
+      const pinLabel = isDone ? '✓' : isEnd ? `${stepNumber}·E` : `${stepNumber}`;
       const icon = L.divIcon({
         className: 'route-map-marker-wrap',
-        html: `<div class="route-map-pin ${pinClass}">${isDone ? '✓' : stepNumber}</div>`,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+        html: `<div class="route-map-pin ${pinClass}">${pinLabel}</div>`,
+        iconSize: [isEnd ? 40 : 32, 32],
+        iconAnchor: [isEnd ? 20 : 16, 16],
       });
 
       const popupHtml = `
         <div style="min-width:170px;font-family:Inter,sans-serif;line-height:1.35">
-          <div style="font-weight:700;font-size:13px">${isDone ? 'Delivered' : `Stop #${stepNumber}`} · ${order.order_code}</div>
+          <div style="font-weight:700;font-size:13px">${isDone ? 'Delivered' : isEnd ? `Final Stop #${stepNumber}` : `Stop #${stepNumber}`} · ${order.order_code}</div>
           <div style="font-size:12.5px;margin-top:2px">${order.customer_name}</div>
           <div style="font-size:11.5px;color:#555;margin-top:2px">${order.area_name} · ${order.can_count} × ${order.can_size}</div>
           ${legKm != null ? `<div style="font-size:11.5px;color:#0071e3;font-weight:600;margin-top:3px">+${legKm} km from previous stop</div>` : ''}
@@ -342,8 +416,11 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
       marker.on('click', () => {
         // Keep map interactive without stealing focus; popup opens automatically
       });
+      markerRefs.current.set(order.id, marker);
       marker.addTo(group);
     });
+
+    boundsPointsRef.current = boundsPoints;
 
     if (activeLinePoints.length >= 2) {
       L.polyline(activeLinePoints, {
@@ -366,6 +443,38 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
 
   const nextStop = orderedRoute.find((s) => s.isNext) ?? null;
 
+  const focusCurrentOrder = () => {
+    const map = mapRef.current;
+    if (!nextStop) {
+      onNotify('All assigned orders are already delivered.');
+      return;
+    }
+    const rowEl = stopRowRefs.current.get(nextStop.order.id);
+    if (rowEl) {
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    if (map && nextStop.hasCoords) {
+      map.flyTo([nextStop.order.lat as number, nextStop.order.lng as number], 15, { duration: 0.6 });
+      const marker = markerRefs.current.get(nextStop.order.id);
+      if (marker) {
+        setTimeout(() => marker.openPopup(), 350);
+      }
+    } else {
+      onNotify(`Current order: ${nextStop.order.order_code} (${nextStop.order.customer_name})`);
+    }
+  };
+
+  const focusFullRoute = () => {
+    const map = mapRef.current;
+    const pts = boundsPointsRef.current;
+    if (!map || pts.length === 0) return;
+    if (pts.length >= 2) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [42, 42], maxZoom: 15 });
+    } else {
+      map.setView(pts[0], 14);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Top Route Controls */}
@@ -383,6 +492,11 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
             <span className="label">Est. Time</span>
             <strong>{routeMetrics.estMins} min</strong>
           </div>
+          {routeMetrics.savedKm > 0 && (
+            <div className="route-metric-chip" style={{ borderColor: 'rgba(22, 163, 74, 0.35)', color: 'var(--accent-mint)' }}>
+              <strong>Saved {routeMetrics.savedKm} km</strong>
+            </div>
+          )}
         </div>
 
         <div className="route-map-actions">
@@ -394,6 +508,17 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
           >
             <LocateFixed size={14} color={liveGps ? 'var(--accent-mint)' : 'var(--accent-blue)'} />
             {locating ? 'Locating...' : liveGps ? 'GPS Active' : 'Use My Location'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-glass btn-sm"
+            disabled={!nextStop}
+            onClick={focusCurrentOrder}
+            title="Jump back to the current non-delivered order on the map"
+          >
+            <Crosshair size={14} color="var(--accent-blue)" />
+            Current Order
           </button>
 
           <button
@@ -435,8 +560,20 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
               <i className="route-legend-dot pending" /> Upcoming
             </span>
             <span>
+              <i className="route-legend-dot end" /> Final Stop
+            </span>
+            <span>
               <i className="route-legend-dot done" /> Delivered
             </span>
+            <button
+              type="button"
+              className="btn btn-glass btn-sm"
+              style={{ marginLeft: 'auto', padding: '4px 10px', fontSize: 11.5 }}
+              onClick={focusFullRoute}
+            >
+              <Maximize2 size={12} />
+              Fit All
+            </button>
           </div>
         </div>
 
@@ -503,6 +640,10 @@ export function RouteMapView({ orders, onSelectOrder, onNotify }: RouteMapViewPr
                   return (
                     <div
                       key={order.id}
+                      ref={(el) => {
+                        if (el) stopRowRefs.current.set(order.id, el);
+                        else stopRowRefs.current.delete(order.id);
+                      }}
                       className={`route-stop-row ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''}`}
                       onClick={() => onSelectOrder(order)}
                     >

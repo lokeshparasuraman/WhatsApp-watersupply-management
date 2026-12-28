@@ -3187,6 +3187,10 @@ textarea:focus-visible {
   background: #334155;
 }
 
+.route-legend-dot.end {
+  background: #e11d48;
+}
+
 .route-legend-dot.done {
   background: #22c55e;
   opacity: 0.7;
@@ -3228,6 +3232,15 @@ textarea:focus-visible {
   width: 28px;
   height: 28px;
   background: #334155;
+}
+
+.route-map-pin.end {
+  min-width: 38px;
+  height: 28px;
+  padding: 0 7px;
+  font-size: 11px;
+  background: #e11d48;
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2), 0 5px 14px rgba(225, 29, 72, 0.35);
 }
 
 .route-map-pin.done {
@@ -3436,6 +3449,10 @@ textarea:focus-visible {
   background: #334155;
 }
 
+.route-legend-dot.end {
+  background: #e11d48;
+}
+
 .route-legend-dot.done {
   background: #22c55e;
   opacity: 0.7;
@@ -3477,6 +3494,15 @@ textarea:focus-visible {
   width: 28px;
   height: 28px;
   background: #334155;
+}
+
+.route-map-pin.end {
+  min-width: 38px;
+  height: 28px;
+  padding: 0 7px;
+  font-size: 11px;
+  background: #e11d48;
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2), 0 5px 14px rgba(225, 29, 72, 0.35);
 }
 
 .route-map-pin.done {
@@ -3685,6 +3711,10 @@ textarea:focus-visible {
   background: #334155;
 }
 
+.route-legend-dot.end {
+  background: #e11d48;
+}
+
 .route-legend-dot.done {
   background: #22c55e;
   opacity: 0.7;
@@ -3726,6 +3756,15 @@ textarea:focus-visible {
   width: 28px;
   height: 28px;
   background: #334155;
+}
+
+.route-map-pin.end {
+  min-width: 38px;
+  height: 28px;
+  padding: 0 7px;
+  font-size: 11px;
+  background: #e11d48;
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2), 0 5px 14px rgba(225, 29, 72, 0.35);
 }
 
 .route-map-pin.done {

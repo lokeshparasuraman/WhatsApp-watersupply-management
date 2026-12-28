@@ -289,21 +289,28 @@ export function DeliveryDashboard({
 
   const visibleOrders = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (activeFilter === 'pending' && (o.status === 'delivered' || o.status === 'failed' || o.status === 'cancelled')) {
-        return false;
-      }
-      if (activeFilter === 'delivered' && o.status !== 'delivered') {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        o.order_code.toLowerCase().includes(q) ||
-        o.customer_name.toLowerCase().includes(q) ||
-        o.area_name.toLowerCase().includes(q) ||
-        o.contact_phone.includes(q)
-      );
-    });
+    return orders
+      .filter((o) => {
+        if (activeFilter === 'pending' && (o.status === 'delivered' || o.status === 'failed' || o.status === 'cancelled')) {
+          return false;
+        }
+        if (activeFilter === 'delivered' && o.status !== 'delivered') {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          o.order_code.toLowerCase().includes(q) ||
+          o.customer_name.toLowerCase().includes(q) ||
+          o.area_name.toLowerCase().includes(q) ||
+          o.contact_phone.includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const aDone = a.status === 'delivered' || a.status === 'failed' || a.status === 'cancelled' ? 1 : 0;
+        const bDone = b.status === 'delivered' || b.status === 'failed' || b.status === 'cancelled' ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        return (a.route_sequence ?? 9999) - (b.route_sequence ?? 9999) || a.id - b.id;
+      });
   }, [orders, activeFilter, searchInput]);
 
   return (
