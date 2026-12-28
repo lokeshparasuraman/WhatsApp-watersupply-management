@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
+import { KeyRound, MapPin, Plus, Power, Trash2, Truck, UserPlus, X } from 'lucide-react';
 import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
 
@@ -118,13 +118,22 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
 
   return (
     <div className="glass-panel" style={{ padding: 18, marginBottom: 18 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: showAddForm ? 14 : 10 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Truck size={18} color="var(--accent-blue)" />
-          <div>
-            <h2 style={{ fontSize: 16, fontWeight: 700 }}>Delivery Partners ({partners.length})</h2>
-            <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Add partners with optional password login (they can always sign in via WhatsApp OTP too).
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+          marginBottom: showAddForm ? 14 : 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0, flex: '1 1 auto' }}>
+          <Truck size={18} color="var(--accent-blue)" style={{ flexShrink: 0, marginTop: 3 }} />
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: 16.5, fontWeight: 700, lineHeight: 1.25 }}>Delivery Partners ({partners.length})</h2>
+            <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              Add partners with optional password login (WhatsApp OTP always works too).
             </p>
           </div>
         </div>
@@ -132,6 +141,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
         <button
           type="button"
           className={`btn btn-sm ${showAddForm ? 'btn-glass' : 'btn-primary'}`}
+          style={{ flexShrink: 0 }}
           onClick={() => setShowAddForm((v) => !v)}
         >
           {showAddForm ? <X size={14} /> : <UserPlus size={14} />}
@@ -187,8 +197,9 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
         </form>
       )}
 
-      <div className="responsive-table-scroll">
-        <table className="glass-table" style={{ minWidth: 660 }}>
+      {/* Desktop & Wide Tablet Table */}
+      <div className="desktop-table-only responsive-table-scroll">
+        <table className="glass-table" style={{ minWidth: 680 }}>
           <thead>
             <tr>
               <th>Partner</th>
@@ -280,6 +291,100 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Mobile & Tablet Card List (Zero Horizontal Scrollbar) */}
+      <div className="mobile-cards-only">
+        <div className="mobile-card-list" style={{ padding: 0 }}>
+          {partners.map((p) => (
+            <div key={p.id} className="mobile-order-card" style={{ gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 15.5 }}>{p.name}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{p.phone}</div>
+                </div>
+                <span className={`pill ${p.active ? 'pill-delivered' : 'pill-cancelled'}`}>
+                  {p.active ? 'Active' : 'Paused'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span className={`pill ${p.has_password ? 'pill-delivered' : 'pill-home'}`} style={{ fontSize: 11 }}>
+                  {p.has_password ? 'OTP + Password' : 'OTP Only'}
+                </span>
+                <span className="pill pill-in_transit" style={{ fontSize: 11 }}>
+                  {p.vehicle_info}
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <strong>{p.pending_active}</strong> pending · {p.total_delivered} done
+                </span>
+              </div>
+
+              {(p.areas.length > 0 || p.pincodes.length > 0) && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  <MapPin size={13} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent-blue)' }} />
+                  <span>
+                    {p.areas.length > 0 ? p.areas.join(', ') : 'All areas'}
+                    {p.pincodes.length > 0 ? ` (${p.pincodes.join(', ')})` : ''}
+                  </span>
+                </div>
+              )}
+
+              {resetId === p.id ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 6, alignItems: 'center' }}>
+                  <input
+                    className="glass-input"
+                    type="password"
+                    placeholder="New password (min 6)"
+                    style={{ width: '100%', padding: '9px 12px', fontSize: 13.5 }}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSetPassword(p.id)}>
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={() => {
+                      setResetId(null);
+                      setNewPassword('');
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, paddingTop: 2 }}>
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={() => {
+                      setResetId(p.id);
+                      setNewPassword('');
+                    }}
+                  >
+                    <KeyRound size={13} />
+                    {p.has_password ? 'Reset PW' : 'Set PW'}
+                  </button>
+                  <button type="button" className="btn btn-glass btn-sm" onClick={() => handleToggle(p.id)}>
+                    <Power size={13} />
+                    {p.active ? 'Pause' : 'Enable'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    style={{ color: 'var(--accent-rose)', padding: '8px 12px' }}
+                    title="Delete partner"
+                    onClick={() => handleDelete(p)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

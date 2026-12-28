@@ -249,12 +249,20 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront, on
         setDrilledId(null);
       }
     };
+    const onResize = () => {
+      if (window.innerWidth > 820) {
+        setMobileOpen(false);
+        setDrilledId(null);
+      }
+    };
     const clearHover = () => setHoveredId(null);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
     window.addEventListener('blur', clearHover);
     document.addEventListener('visibilitychange', clearHover);
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('blur', clearHover);
       document.removeEventListener('visibilitychange', clearHover);
     };

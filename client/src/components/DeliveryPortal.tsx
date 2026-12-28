@@ -73,10 +73,15 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
 
   useEffect(() => {
     const clearHover = () => setHoveredNav(null);
+    const onResize = () => {
+      if (window.innerWidth > 820) setMobileMenuOpen(false);
+    };
     window.addEventListener('blur', clearHover);
+    window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', clearHover);
     return () => {
       window.removeEventListener('blur', clearHover);
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', clearHover);
     };
   }, []);

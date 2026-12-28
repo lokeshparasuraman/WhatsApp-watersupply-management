@@ -85,7 +85,13 @@ export function SlidingPillTabs<T extends string>({
       if (!usePopup) measure();
     };
     const activeBtn = btnRefs.current[value];
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => !usePopup && measure()) : null;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            checkLayout();
+            if (!usePopup) measure();
+          })
+        : null;
     if (ro && activeBtn) ro.observe(activeBtn);
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
     window.addEventListener('resize', onResize);

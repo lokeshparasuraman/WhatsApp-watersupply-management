@@ -255,8 +255,15 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileNavOpen(false);
     };
+    const onResize = () => {
+      if (window.innerWidth > 1024) setMobileNavOpen(false);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
   }, [mobileNavOpen]);
 
   useEffect(() => {
