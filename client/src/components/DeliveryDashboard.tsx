@@ -22,6 +22,7 @@ import { api } from '../api';
 import { useRealtimeEvent } from '../realtime';
 import { STATUS_LABELS, type DeliveryAgent, type Order, type OrderStatus } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
+import { ManagePartnersPanel } from './ManagePartnersPanel';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 export type DeliveryFilterTab = 'pending' | 'all' | 'delivered';
@@ -287,6 +288,9 @@ export function DeliveryDashboard({
           </button>
         </div>
       </div>
+
+      {/* Admin-only Delivery Partner Management (Add / Password / Pause / Delete) */}
+      {!lockedAgent && <ManagePartnersPanel onNotify={(msg) => { onNotify(msg); void loadAgents(); }} />}
 
       {/* Delivery Agent Switcher (Owner view only) */}
       {!lockedAgent && (

@@ -260,6 +260,63 @@ export const api = {
     });
   },
 
+  loginAgentPassword(phone: string, password: string) {
+    return request<{ token: string; agent: DeliveryAgent }>('/api/agents/auth/login-password', {
+      method: 'POST',
+      body: JSON.stringify({ phone, password }),
+    });
+  },
+
+  getManageAgents() {
+    return request<{
+      data: Array<{
+        id: number;
+        name: string;
+        phone: string;
+        areas: string[];
+        pincodes: string[];
+        vehicle_info: string;
+        active: number;
+        has_password: boolean;
+        pending_active: number;
+        total_delivered: number;
+      }>;
+    }>('/api/agents/manage');
+  },
+
+  createAgent(payload: {
+    name: string;
+    phone: string;
+    vehicleInfo?: string;
+    areas?: string[];
+    pincodes?: string[];
+    password?: string;
+  }) {
+    return request<{ id: number; phone: string; has_password: boolean }>('/api/agents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  setAgentPassword(id: number, password: string) {
+    return request<{ updated: boolean; id: number }>(`/api/agents/${id}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password }),
+    });
+  },
+
+  toggleAgentActive(id: number) {
+    return request<{ id: number; active: number }>(`/api/agents/${id}/toggle`, {
+      method: 'PATCH',
+    });
+  },
+
+  deleteAgent(id: number) {
+    return request<{ deleted: boolean; id: number }>(`/api/agents/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   getAgentMe(token: string) {
     return request<{ agent: DeliveryAgent }>('/api/agents/auth/me', {
       headers: {

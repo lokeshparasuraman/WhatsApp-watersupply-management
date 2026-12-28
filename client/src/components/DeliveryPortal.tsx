@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, KeyRound, LogOut, Moon, Phone, ShieldCheck, Sun, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, Eye, EyeOff, KeyRound, Lock, LogOut, Moon, Phone, ShieldCheck, Sun, X } from 'lucide-react';
 import { api } from '../api';
 import type { DeliveryAgent } from '../types';
 import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
@@ -55,8 +55,11 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
   const [hoveredNav, setHoveredNav] = useState<DeliveryFilterTab | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const [loginMode, setLoginMode] = useState<'otp' | 'password'>('otp');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [agentPreviewName, setAgentPreviewName] = useState('');
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [resendTimer, setResendTimer] = useState(0);
@@ -177,6 +180,27 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
       const res = await api.verifyAgentOtp(phone, code);
       localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
       setAgent(res.agent);
+      setToast(`Welcome back, ${res.agent.name}!`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (phone.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.loginAgentPassword(`+91${phone}`, password);
+      localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
+      setAgent(res.agent);
+      setPassword('');
       setToast(`Welcome back, ${res.agent.name}!`);
     } catch (err) {
       setError((err as Error).message);
@@ -466,10 +490,56 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
             Delivery Partner Sign In
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 6, maxWidth: 320 }}>
-            {step === 'phone'
-              ? 'Enter your registered mobile number to receive a 6-digit OTP on WhatsApp.'
-              : `Enter the 6-digit OTP sent to ${phone} (${agentPreviewName}).`}
+            {loginMode === 'password'
+              ? 'Sign in with your registered mobile number and password.'
+              : step === 'phone'
+                ? 'Enter your registered mobile number to receive a 6-digit OTP on WhatsApp.'
+                : `Enter the 6-digit OTP sent to ${phone} (${agentPreviewName}).`}
           </p>
+        </div>
+
+        {/* Clean 2-Way Auth Mode Toggle */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 6,
+            padding: 4,
+            borderRadius: 999,
+            background: 'rgba(15, 35, 66, 0.06)',
+            marginBottom: 16,
+          }}
+        >
+          <button
+            type="button"
+            className={`btn btn-sm ${loginMode === 'otp' ? 'btn-primary' : ''}`}
+            style={{
+              background: loginMode === 'otp' ? undefined : 'transparent',
+              color: loginMode === 'otp' ? '#fff' : 'var(--text-secondary)',
+              boxShadow: 'none',
+            }}
+            onClick={() => {
+              setLoginMode('otp');
+              setError(null);
+            }}
+          >
+            WhatsApp OTP
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${loginMode === 'password' ? 'btn-primary' : ''}`}
+            style={{
+              background: loginMode === 'password' ? undefined : 'transparent',
+              color: loginMode === 'password' ? '#fff' : 'var(--text-secondary)',
+              boxShadow: 'none',
+            }}
+            onClick={() => {
+              setLoginMode('password');
+              setError(null);
+            }}
+          >
+            Password
+          </button>
         </div>
 
         {error && (
@@ -489,7 +559,79 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
           </div>
         )}
 
-        {step === 'phone' ? (
+        {loginMode === 'password' ? (
+          <form onSubmit={handlePasswordLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="phone-input-wrap">
+              <span className="phone-prefix" style={{ gap: 5 }}>
+                <Phone size={14} />
+                +91
+              </span>
+              <input
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                required
+                className="glass-input"
+                style={{ width: '100%', paddingLeft: 78, paddingTop: 13, paddingBottom: 13, fontSize: 15 }}
+                placeholder="10-digit mobile number"
+                value={phone}
+                onChange={(e) => handlePhoneInput(e.target.value)}
+              />
+            </div>
+
+            <div style={{ position: 'relative' }}>
+              <Lock
+                size={15}
+                style={{
+                  position: 'absolute',
+                  left: 14,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-muted)',
+                  pointerEvents: 'none',
+                }}
+              />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                className="glass-input"
+                style={{ width: '100%', paddingLeft: 38, paddingRight: 42, paddingTop: 13, paddingBottom: 13, fontSize: 15 }}
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  color: 'var(--text-muted)',
+                  display: 'inline-flex',
+                  padding: 4,
+                }}
+              >
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '13px 20px', fontSize: 15, marginTop: 2 }}
+              disabled={busy || phone.length !== 10 || !password}
+            >
+              <ShieldCheck size={16} />
+              {busy ? 'Signing In...' : 'Sign In with Password'}
+            </button>
+          </form>
+        ) : step === 'phone' ? (
           <form onSubmit={handleRequestOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="phone-input-wrap">
               <span className="phone-prefix" style={{ gap: 5 }}>

@@ -459,6 +459,11 @@ public static class PostgresSchemaInitializer
             ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_source TEXT NOT NULL DEFAULT 'website';
             CREATE INDEX IF NOT EXISTS idx_orders_source_booked ON orders(order_source, booked_at DESC, id DESC);
 
+            -- Optional Password login support for delivery partners
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS password_hash TEXT;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
+
             -- Seed default depot start point idempotently
             INSERT INTO depot_settings (id, name, address, pincode, lat, lng, shift_start_hour, avg_speed_kmh, stop_service_mins, vehicle_capacity_cans)
             VALUES (1, 'Central Water Depot', 'Main Hub', '560038', 12.9784, 77.6408, 9, 22, 6, 40)
