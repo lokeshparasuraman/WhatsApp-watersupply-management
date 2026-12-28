@@ -150,7 +150,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
 
   useScrollLock(editingSupplier !== null || editingProduct !== null || grnModal !== null);
 
-  // Add Product Form (Bisleri-grade)
+  // Add Product form state
   const [newSku, setNewSku] = useState({
     sku: '',
     item_name: '',
@@ -480,7 +480,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
         </button>
       </div>
 
-      {/* Bisleri-Grade Depot Stock & Actual Availability Strip */}
+      {/* Depot stock and actual available summary cards */}
       <div className="kpi-grid">
         <div className="glass-card kpi-card">
           <div className="kpi-label">
@@ -1113,7 +1113,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
               <input
                 className="glass-input"
                 required
-                placeholder="e.g. Bisleri Bottling Plant"
+                placeholder="e.g. Valley Springs Bottling Plant"
                 value={newSupplier.name}
                 onChange={(e) => setNewSupplier({ ...newSupplier, name: e.target.value })}
               />

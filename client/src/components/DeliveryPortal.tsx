@@ -237,7 +237,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
     );
   }
 
-  // AUTHENTICATED VIEW — APPLE.COM GLOBAL NAVBAR + CURTAIN MENU FOR DELIVERY PARTNER
+  // Authenticated view with top navigation bar and dropdown menu for delivery partners
   if (agent) {
     const hoveredConfig = DRIVER_NAV.find((n) => n.id === hoveredNav) ?? null;
     const curtainOpen = hoveredConfig !== null;
@@ -274,7 +274,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
               <span>Waters</span>
             </button>
 
-            {/* Desktop Apple-style minimal centered links */}
+            {/* Desktop centered navigation links */}
             <div className="apple-nav-items" role="menubar">
               {DRIVER_NAV.map((item) => (
                 <button
@@ -355,7 +355,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
             </div>
           </div>
 
-          {/* Apple.com Full-Screen Roll-Down Curtain Mobile Menu for Delivery Partner */}
+          {/* Full-screen slide-down mobile menu for delivery partners */}
           {createPortal(
             <div className={`apple-fs-menu ${mobileMenuOpen ? 'open' : ''}`} aria-hidden={!mobileMenuOpen}>
               <div className="apple-fs-menu-topbar">
@@ -448,7 +448,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
     );
   }
 
-  // LOGIN SCREEN — APPLE LIQUID GLASS PHONE + OTP SIGN-IN
+  // Sign-in screen (WhatsApp OTP or password)
   return (
     <div className="delivery-auth-shell">
       <div className="glass-panel-strong delivery-auth-card apple-view-fade" style={{ position: 'relative' }}>

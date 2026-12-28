@@ -568,7 +568,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
 
   return (
     <div className="lp-root">
-      {/* Apple.com Minimal Frosted Global Navigation */}
+      {/* Top navigation bar with frosted glass backdrop */}
       <header className="lp-header">
         <nav className="lp-nav" aria-label="Primary">
           <button
@@ -651,7 +651,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </nav>
       </header>
 
-      {/* Apple.com Full-Screen Roll-Down Curtain Mobile Menu */}
+      {/* Full-screen slide-down mobile menu */}
       {createPortal(
         <div className={`apple-fs-menu ${mobileNavOpen ? 'open' : ''}`} aria-hidden={!mobileNavOpen}>
           <div className="apple-fs-menu-topbar">
@@ -875,7 +875,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             </button>
           </div>
 
-          {/* Apple.com Segmented "Filter by" Control (Slides on Desktop, Popup Sheet on Mobile) */}
+          {/* Filter control (sliding pill on desktop, dropdown picker on mobile) */}
           <div className="lp-filter-shell">
             <div className="lp-filter-control-group">
               <span className="lp-filter-label">Filter by</span>
@@ -1145,7 +1145,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Apple Pro Dark Surface — Enterprise & Commercial Supply */}
+      {/* Dark section for commercial and enterprise supply */}
       <section id="enterprise" className="lp-pro-section">
         <div className="lp-container lp-pro-grid">
           <div>
@@ -1417,7 +1417,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Apple.com-Style Minimal Directory Footer */}
+      {/* Minimal directory footer */}
       <footer className="lp-footer">
         <div className="lp-container">
           <p className="lp-footer-note">
@@ -1709,7 +1709,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           document.body
         )}
 
-      {/* Apple Slide-Over Bag & Instant Checkout Drawer */}
+      {/* Slide-over order bag and checkout drawer */}
       {bagOpen &&
         createPortal(
           <div className="lp-drawer-backdrop" onClick={() => setBagOpen(false)}>

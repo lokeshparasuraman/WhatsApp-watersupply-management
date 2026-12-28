@@ -1,5 +1,5 @@
 /* ==========================================================================
-   APPLE.COM STOREFRONT & PURE HYDRATION LANDING PAGE STYLES
+   Public storefront and landing page styles
    Clean typography, zero product branding, fluid light & dark mode
    ========================================================================== */
 
@@ -17,7 +17,7 @@
   color: #f5f5f7;
 }
 
-/* Global Frosted Glass Header (Apple 48px bar) */
+/* Sticky frosted-glass header (48px desktop bar) */
 .lp-header {
   position: sticky;
   top: 0;
@@ -170,7 +170,7 @@
   display: none;
 }
 
-/* Apple Announcement Ribbon */
+/* Top announcement ribbon */
 .lp-ribbon {
   background: #f5f5f7;
   color: #1d1d1f;
@@ -203,7 +203,7 @@
   color: #2997ff;
 }
 
-/* Monumental Apple Hero Section */
+/* Hero showcase section */
 .lp-hero {
   position: relative;
   padding: 68px 22px 56px;
@@ -512,7 +512,7 @@
   color: #a1a1a6;
 }
 
-/* Apple.com Filter Bar Shell — Sliding Pill on Desktop, Aligned Dropdown Sheet on Mobile */
+/* Filter bar wrapper (sliding pill on desktop, dropdown sheet on mobile) */
 .lp-filter-shell {
   display: flex;
   flex-wrap: wrap;
@@ -577,7 +577,7 @@
   }
 }
 
-/* Product Showcase Grid (Reference Card Geometry + Apple Studio Finish) */
+/* Product showcase grid */
 .lp-product-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -851,7 +851,7 @@
   font-weight: 600;
 }
 
-/* Apple Bento Grid — Purification & Engineering */
+/* Water quality feature grid */
 .lp-bento-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -1025,7 +1025,7 @@
   color: #c7c7cc;
 }
 
-/* Apple Pro Dark Enterprise Section */
+/* Dark commercial and enterprise supply section */
 .lp-pro-section {
   padding: clamp(56px, 7vw, 92px) clamp(16px, 3vw, 28px);
   background: #090b10;
@@ -1207,7 +1207,7 @@
   border-top-color: rgba(255, 255, 255, 0.1);
 }
 
-/* Apple Minimal Directory Footer */
+/* Minimal directory footer */
 .lp-footer {
   background: #f5f5f7;
   color: #6e6e73;
@@ -1286,7 +1286,7 @@
   border-top-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Apple.com Responsive Breakpoints: Wide Desktop → Laptop → Tablet → Phone */
+/* Responsive breakpoints: wide desktop -> laptop -> tablet -> phone */
 @media (max-width: 1024px) {
   .lp-product-grid,
   .lp-plans-grid {

@@ -1,7 +1,7 @@
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, sans-serif;
 
-  /* Apple Light Mode Palette — Crisp Hairline Borders & Layered Depth */
+  /* Light mode palette with crisp hairline borders and subtle depth */
   --bg-canvas: #eef2f7;
   --glass-bg: rgba(255, 255, 255, 0.92);
   --glass-bg-strong: rgba(255, 255, 255, 0.98);
@@ -18,7 +18,7 @@
   --text-secondary: #515866;
   --text-muted: #7c8594;
 
-  /* Pleasant Apple Accents */
+  /* Primary accent colors */
   --accent-blue: #0071e3;
   --accent-blue-hover: #0077ed;
   --accent-aqua: #0ea5e9;
@@ -161,7 +161,7 @@ a:focus-visible,
   box-shadow: var(--shadow-glass-hover);
 }
 
-/* Apple.com Button System — Clean Flat Solid & Hairline Pills */
+/* Clean flat solid and hairline pill button styles */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -256,7 +256,7 @@ a:focus-visible,
   font-size: 13px;
 }
 
-/* Apple.com Minimal Circular Icon Button (Theme Toggle) */
+/* Minimal circular icon button (theme toggle) */
 .apple-theme-btn {
   display: inline-flex;
   align-items: center;
@@ -281,7 +281,7 @@ a:focus-visible,
   transform: scale(0.93);
 }
 
-/* Borderless Apple.com Nav Icon (matches apple.com Search/Bag icons) */
+/* Borderless navigation bar icon button */
 .apple-nav-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -391,7 +391,7 @@ a:focus-visible,
   margin-top: 6px;
 }
 
-/* Apple.com-style Pill Selector & Responsive Dropdown / Mobile Action Sheet */
+/* Pill selector with responsive dropdown and mobile bottom sheet */
 .apple-select-trigger {
   appearance: none;
   display: inline-flex;
@@ -723,7 +723,7 @@ a:focus-visible,
 }
 
 /* =====================================================================
-   APPLE.COM GLOBAL NAVBAR + FROSTED MEGA-MENU CURTAIN + PAGE BLUR
+   Global navbar, dropdown mega-menu curtain, and backdrop blur
    ===================================================================== */
 .apple-curtain-backdrop {
   position: fixed;
@@ -1049,7 +1049,7 @@ a:focus-visible,
 }
 
 /* =====================================================================
-   APPLE.COM SLIDING PILL SEGMENTED CONTROL ("Explore the lineup")
+   Sliding pill segmented control
    ===================================================================== */
 .apple-segmented {
   position: relative;
@@ -1197,7 +1197,7 @@ a:focus-visible,
   }
 }
 
-/* Apple.com Iconic 2-Line Morphing Hamburger (= to X) */
+/* Minimal two-line morphing menu toggle button */
 .apple-hamburger {
   display: none;
   position: relative;
@@ -1237,7 +1237,7 @@ a:focus-visible,
   transform: translateY(0) rotate(-45deg);
 }
 
-/* Apple.com Full-Screen Smooth Roll-Down Curtain Mobile Menu */
+/* Full-screen slide-down mobile navigation menu */
 .apple-fs-menu {
   position: fixed;
   inset: 0;
@@ -1469,7 +1469,7 @@ a:focus-visible,
   }
 }
 
-/* Compact Apple-Style Alert Modal */
+/* Compact confirmation and alert modal */
 .apple-alert-dialog {
   width: 100%;
   max-width: 340px;
@@ -1499,7 +1499,7 @@ a:focus-visible,
   }
 }
 
-/* Main Page Container — Apple Centered Alignment Across All Viewports */
+/* Main page container centered across all screen sizes */
 .page-container {
   max-width: 1320px;
   width: 100%;
@@ -2017,7 +2017,7 @@ a:focus-visible,
 
 @media (max-width: 680px) {
 
-  /* Apple HIG 44px+ comfortable thumb touch targets across ALL pages */
+  /* Comfortable 44px+ touch targets on mobile screens */
   .btn {
     min-height: 44px;
     padding: 10px 14px;
@@ -2211,7 +2211,7 @@ a:focus-visible,
   }
 }
 
-/* Responsive Breakpoints (Apple.com-style graceful adaptation) */
+/* Responsive breakpoints for tablet, laptop, and mobile layouts */
 @media (max-width: 960px) {
   .wa-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -2343,7 +2343,7 @@ a:focus-visible,
 }
 
 /* ============================================================================
-   www.apple.com Dark Mode (System Default + 2-State Light / Dark Toggle)
+   Dark mode theme (follows system preference + manual light/dark toggle)
    ============================================================================ */
 
 [data-theme='dark'] {
@@ -2512,7 +2512,7 @@ a:focus-visible,
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* Apple Buttons in Dark Mode */
+/* Dark mode button overrides */
 [data-theme='dark'] .btn-glass {
   background: #1d1d1f;
   color: #f5f5f7;

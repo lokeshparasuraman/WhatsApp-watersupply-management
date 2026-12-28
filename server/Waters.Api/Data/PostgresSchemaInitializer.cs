@@ -420,7 +420,7 @@ public static class PostgresSchemaInitializer
                 ALTER TABLE agent_sessions ADD COLUMN expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days');
             END IF;
 
-            -- Bisleri-grade inventory & supplier migrations (idempotent)
+            -- Inventory and supplier schema migrations (safe to re-run)
             ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS gst_number TEXT NOT NULL DEFAULT '';
             ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS fssai_license TEXT NOT NULL DEFAULT '';
             ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS payment_terms TEXT NOT NULL DEFAULT 'Net 7';

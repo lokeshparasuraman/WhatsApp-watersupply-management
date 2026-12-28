@@ -153,7 +153,7 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
         </div>
       </div>
 
-      {/* 6 Bisleri-Grade Executive KPI Cards */}
+      {/* Revenue and profitability KPI cards */}
       <div className="kpi-grid">
         <div className="glass-card kpi-card">
           <div className="kpi-label">
@@ -346,7 +346,7 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
         )}
       </div>
 
-      {/* Bisleri Channel Split (Home vs B2B Commercial) & Payment Mode Mix */}
+      {/* Channel split (Home vs Commercial B2B) and payment mode breakdown */}
       <div className="forecast-two-col" style={{ marginBottom: 18 }}>
         <div className="glass-panel" style={{ padding: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15.5, marginBottom: 14 }}>

@@ -357,7 +357,7 @@ public sealed partial class PostgresWatersRepository
         await using var conn = await _dataSource.OpenConnectionAsync();
         await using var tx = await conn.BeginTransactionAsync();
 
-        // Bisleri-grade movement rules:
+        // Movement rules:
         // - return: adds returned empty jars into empty_qty
         // - damaged: reduces filled stock (if negative or positive count) and increments damaged_qty
         // - restock / dispatch / adjustment: adjusts filled quantity_on_hand
