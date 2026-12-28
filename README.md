@@ -99,7 +99,7 @@ BHASHSMS_ORDER_CANCELLED_TEMPLATE=
 DEMO_LOGIN_ENABLED=false
 DEMO_AGENT_PHONE=9999999999
 DEMO_AGENT_OTP=123456
-DEMO_AGENT_NAME=Demo Partner
+DEMO_AGENT_NAME=Karthik Nair
 ```
 
 > **Note:** On the very first visit to `/admin`, you will be prompted to create your admin account credentials. No default admin password is hardcoded.

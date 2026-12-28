@@ -9,7 +9,7 @@ namespace Waters.Api.Security;
 ///   DEMO_LOGIN_ENABLED=true
 ///   DEMO_AGENT_PHONE=9999999999
 ///   DEMO_AGENT_OTP=123456
-///   DEMO_AGENT_NAME=Demo Partner
+///   DEMO_AGENT_NAME=Karthik Nair
 /// </summary>
 public static class DemoLogin
 {
@@ -29,7 +29,7 @@ public static class DemoLogin
     }
 
     public static string Name =>
-        Environment.GetEnvironmentVariable("DEMO_AGENT_NAME")?.Trim() is { Length: > 0 } n ? n : "Demo Partner";
+        Environment.GetEnvironmentVariable("DEMO_AGENT_NAME")?.Trim() is { Length: > 0 } n ? n : "Karthik Nair";
 
     public static bool IsDemoPhone(string normalizedPhone) =>
         Enabled && string.Equals(normalizedPhone, Phone, StringComparison.Ordinal);
@@ -45,8 +45,11 @@ public static class DemoLogin
         await using var cmd = new NpgsqlCommand("""
             INSERT INTO delivery_agents (name, phone, areas, pincodes, hub_lat, hub_lng, active, vehicle_info)
             VALUES (@name, @phone, '["Indiranagar","Koramangala","HSR Layout"]', '["560038","560034","560102"]',
-                    12.9784, 77.6408, 1, 'Demo Vehicle')
-            ON CONFLICT (phone) DO UPDATE SET active = 1, name = EXCLUDED.name
+                    12.9784, 77.6408, 1, 'Tata Ace · KA-01-MJ-4821')
+            ON CONFLICT (phone) DO UPDATE SET
+                active = 1,
+                name = EXCLUDED.name,
+                vehicle_info = CASE WHEN delivery_agents.vehicle_info = 'Demo Vehicle' THEN EXCLUDED.vehicle_info ELSE delivery_agents.vehicle_info END
             """, conn);
         cmd.Parameters.AddWithValue("name", Name);
         cmd.Parameters.AddWithValue("phone", Phone);
