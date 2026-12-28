@@ -121,6 +121,7 @@ export function StaffOrderModal({ onClose, onCreated }: StaffOrderModalProps) {
         preferred_date: preferredDate,
         preferred_time: preferredTime,
         payment_mode: paymentMode,
+        order_source: 'phone',
       });
       onCreated(`Phone Order ${res.order_code} created (₹${res.total_amount}) — WhatsApp confirmation sent!`);
       onClose();

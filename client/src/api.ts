@@ -37,7 +37,9 @@ export const api = {
     sortDir?: 'asc' | 'desc';
     status?: string;
     orderType?: string;
+    orderSource?: string;
     unassignedOnly?: boolean;
+    assignedOnly?: boolean;
     activeOnly?: boolean;
     phone?: string;
     search?: string;
@@ -71,6 +73,7 @@ export const api = {
     preferred_date: string;
     preferred_time: string;
     payment_mode: string;
+    order_source?: 'website' | 'whatsapp' | 'phone' | 'subscription';
   }) {
     return request<{ id: number; order_code: string; invoice_number: string; total_amount: number }>('/api/orders', {
       method: 'POST',
@@ -268,6 +271,50 @@ export const api = {
 
   logoutAgent(token: string) {
     return request<{ ok: boolean }>('/api/agents/auth/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  },
+
+  // --- Admin / Owner Authentication ---
+  getAdminAuthStatus() {
+    return request<{ configured: boolean }>('/api/admin/auth/status');
+  },
+
+  adminSetup(payload: { username: string; password: string; displayName?: string }) {
+    return request<{ token: string; admin: { id: number; username: string; displayName: string } }>(
+      '/api/admin/auth/setup',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  adminLogin(payload: { username: string; password: string }) {
+    return request<{ token: string; admin: { id: number; username: string; displayName: string } }>(
+      '/api/admin/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  getAdminMe(token: string) {
+    return request<{ admin: { id: number; username: string; displayName: string } }>('/api/admin/auth/me', {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  },
+
+  adminLogout(token: string) {
+    return request<{ ok: boolean }>('/api/admin/auth/logout', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -633,6 +680,27 @@ export const api = {
   optimizeRoutes(date: string, notifyWhatsApp: boolean) {
     return request<{ date: string; routes: AgentRoutePlan[]; updatedStops: number; notifiedCount: number }>(
       '/api/routes/optimize',
+      {
+        method: 'POST',
+        body: JSON.stringify({ date, notifyWhatsApp }),
+      }
+    );
+  },
+
+  getDepotSettings() {
+    return request<{ depot: import('./types').DepotSettings }>('/api/routes/depot');
+  },
+
+  saveDepotSettings(payload: import('./types').DepotSettings) {
+    return request<{ depot: import('./types').DepotSettings }>('/api/routes/depot', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  scheduleAllByDistance(date: string, notifyWhatsApp: boolean) {
+    return request<{ date: string; assignedOrders: number; totalStops: number; routes: AgentRoutePlan[] }>(
+      '/api/routes/schedule-all',
       {
         method: 'POST',
         body: JSON.stringify({ date, notifyWhatsApp }),

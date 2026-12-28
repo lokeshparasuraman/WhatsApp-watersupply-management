@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Droplets, Moon, Sun, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Droplets, LogOut, Moon, Store, Sun, X } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useTheme } from '../hooks/useTheme';
 
@@ -16,6 +16,7 @@ interface NavbarProps {
   onNavigate: (opts: NavNavigateOptions) => void;
   openAlerts: number;
   onOpenStorefront?: () => void;
+  onLogout?: () => void;
 }
 
 interface MegaMenuColumn {
@@ -26,31 +27,37 @@ interface MegaMenuColumn {
 interface NavItemConfig {
   id: ActiveTab;
   label: string;
-  primaryEyebrow: string;
-  primaryLinks: Array<{ label: string; tab: ActiveTab; subTab?: string }>;
-  secondaryColumns: MegaMenuColumn[];
+  columns: MegaMenuColumn[];
 }
 
 const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'owner',
     label: 'Orders',
-    primaryEyebrow: 'Owner Command Center',
-    primaryLinks: [
-      { label: 'Active Now', tab: 'owner', subTab: 'active' },
-      { label: 'All Orders', tab: 'owner', subTab: 'all' },
-      { label: 'Home Orders', tab: 'owner', subTab: 'home' },
-      { label: 'Commercial Orders', tab: 'owner', subTab: 'commercial' },
-      { label: 'Unassigned', tab: 'owner', subTab: 'unassigned' },
-      { label: 'Cancelled', tab: 'owner', subTab: 'cancelled' },
-    ],
-    secondaryColumns: [
+    columns: [
       {
-        eyebrow: 'Quick Actions',
+        eyebrow: 'Explore Orders',
         links: [
-          { label: '+ Phone Order', tab: 'owner', subTab: 'phone_desk' },
+          { label: 'Active Now', tab: 'owner', subTab: 'active' },
+          { label: 'All Orders', tab: 'owner', subTab: 'all' },
+          { label: 'Home Orders', tab: 'owner', subTab: 'home' },
+          { label: 'Commercial Orders', tab: 'owner', subTab: 'commercial' },
+        ],
+      },
+      {
+        eyebrow: 'Order Queues',
+        links: [
+          { label: 'Unassigned Orders', tab: 'owner', subTab: 'unassigned' },
+          { label: 'Assigned Orders', tab: 'owner', subTab: 'assigned' },
+          { label: 'Cancelled Orders', tab: 'owner', subTab: 'cancelled' },
+          { label: 'Delivery Stops', tab: 'delivery', subTab: 'pending' },
+        ],
+      },
+      {
+        eyebrow: 'Order Tools',
+        links: [
+          { label: 'New Phone Order', tab: 'owner', subTab: 'phone_desk' },
           { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
-          { label: 'Public Storefront (/) ↗', tab: 'owner', subTab: 'open_storefront' },
         ],
       },
     ],
@@ -58,74 +65,112 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'revenue',
     label: 'Revenue',
-    primaryEyebrow: 'Sales & Revenue',
-    primaryLinks: [
-      { label: 'Per Day', tab: 'revenue', subTab: 'day' },
-      { label: 'Per Month', tab: 'revenue', subTab: 'month' },
-      { label: 'Per Year', tab: 'revenue', subTab: 'year' },
-    ],
-    secondaryColumns: [
+    columns: [
       {
-        eyebrow: 'Collections',
+        eyebrow: 'Sales Reports',
         links: [
-          { label: 'Reconciliation', tab: 'ledger', subTab: 'finance' },
+          { label: 'Per Day Revenue', tab: 'revenue', subTab: 'day' },
+          { label: 'Per Month Revenue', tab: 'revenue', subTab: 'month' },
+          { label: 'Per Year Revenue', tab: 'revenue', subTab: 'year' },
+        ],
+      },
+      {
+        eyebrow: 'Finance & Cash',
+        links: [
+          { label: 'Daily Reconciliation', tab: 'ledger', subTab: 'finance' },
+          { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
+        ],
+      },
+      {
+        eyebrow: 'Insights',
+        links: [
+          { label: 'Demand Forecast', tab: 'intelligence', subTab: 'forecast' },
+          { label: 'All Orders', tab: 'owner', subTab: 'all' },
         ],
       },
     ],
   },
   {
     id: 'inventory',
-    label: 'Stock & Suppliers',
-    primaryEyebrow: 'Depot Stock & Bottling Suppliers',
-    primaryLinks: [
-      { label: 'Products & Stock', tab: 'inventory', subTab: 'stock' },
-      { label: 'Supplier Orders (PO / GRN)', tab: 'inventory', subTab: 'po' },
-      { label: 'Bottling Plants & Suppliers', tab: 'inventory', subTab: 'suppliers' },
-    ],
-    secondaryColumns: [
+    label: 'Stock',
+    columns: [
       {
-        eyebrow: 'Depot Shortcuts',
+        eyebrow: 'Depot Inventory',
+        links: [
+          { label: 'Products & Stock', tab: 'inventory', subTab: 'stock' },
+          { label: 'Supplier Orders (PO / GRN)', tab: 'inventory', subTab: 'po' },
+          { label: 'Bottling Suppliers', tab: 'inventory', subTab: 'suppliers' },
+        ],
+      },
+      {
+        eyebrow: 'Bottle Tracking',
         links: [
           { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
+          { label: 'Service Zones', tab: 'ledger', subTab: 'zones' },
+        ],
+      },
+      {
+        eyebrow: 'Quick Actions',
+        links: [
+          { label: 'Revenue Summary', tab: 'revenue', subTab: 'day' },
+          { label: 'Active Orders', tab: 'owner', subTab: 'active' },
         ],
       },
     ],
   },
   {
     id: 'intelligence',
-    label: 'Routes & AI',
-    primaryEyebrow: 'On-Demand Dispatch & Route AI',
-    primaryLinks: [
-      { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
-      { label: 'Route & ETA Planner', tab: 'intelligence', subTab: 'routes' },
-      { label: 'Demand & Reminders', tab: 'intelligence', subTab: 'forecast' },
-    ],
-    secondaryColumns: [
+    label: 'Dispatch',
+    columns: [
+      {
+        eyebrow: 'Explore Dispatch',
+        links: [
+          { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
+          { label: 'Route & ETA Planner', tab: 'intelligence', subTab: 'routes' },
+          { label: 'Demand & Reminders', tab: 'intelligence', subTab: 'forecast' },
+        ],
+      },
       {
         eyebrow: 'Related Views',
         links: [
           { label: 'Unassigned Orders', tab: 'owner', subTab: 'unassigned' },
-          { label: 'Delivery Stops', tab: 'delivery', subTab: 'pending' },
+          { label: 'Pending Stops', tab: 'delivery', subTab: 'pending' },
+        ],
+      },
+      {
+        eyebrow: 'Operations',
+        links: [
+          { label: 'Service Zones', tab: 'ledger', subTab: 'zones' },
+          { label: 'New Phone Order', tab: 'owner', subTab: 'phone_desk' },
         ],
       },
     ],
   },
   {
     id: 'ledger',
-    label: 'Ledger & CRM',
-    primaryEyebrow: 'Can Ledger, Finance & CRM',
-    primaryLinks: [
-      { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
-      { label: 'Reconciliation', tab: 'ledger', subTab: 'finance' },
-      { label: 'Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
-      { label: 'Field Leads', tab: 'ledger', subTab: 'leads' },
-    ],
-    secondaryColumns: [
+    label: 'Ledger',
+    columns: [
       {
-        eyebrow: 'Related Views',
+        eyebrow: 'Accounts & CRM',
         links: [
-          { label: 'Sales & Revenue', tab: 'revenue', subTab: 'day' },
+          { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
+          { label: 'Reconciliation', tab: 'ledger', subTab: 'finance' },
+          { label: 'Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
+          { label: 'Field Leads', tab: 'ledger', subTab: 'leads' },
+        ],
+      },
+      {
+        eyebrow: 'Service Setup',
+        links: [
+          { label: 'Service Zones', tab: 'ledger', subTab: 'zones' },
           { label: 'Products & Stock', tab: 'inventory', subTab: 'stock' },
+        ],
+      },
+      {
+        eyebrow: 'Reports',
+        links: [
+          { label: 'Daily Revenue', tab: 'revenue', subTab: 'day' },
+          { label: 'Monthly Revenue', tab: 'revenue', subTab: 'month' },
         ],
       },
     ],
@@ -133,17 +178,27 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'delivery',
     label: 'Delivery',
-    primaryEyebrow: 'Delivery Partner Hub',
-    primaryLinks: [
-      { label: 'Pending', tab: 'delivery', subTab: 'pending' },
-      { label: 'All Stops', tab: 'delivery', subTab: 'all' },
-      { label: 'Delivered', tab: 'delivery', subTab: 'delivered' },
-    ],
-    secondaryColumns: [
+    columns: [
       {
-        eyebrow: 'Driver Login',
+        eyebrow: 'Delivery Overview',
         links: [
-          { label: 'Open Delivery Portal (/delivery) ↗', tab: 'delivery', subTab: 'open_portal' },
+          { label: 'Pending Stops', tab: 'delivery', subTab: 'pending' },
+          { label: 'All Stops', tab: 'delivery', subTab: 'all' },
+          { label: 'Delivered Stops', tab: 'delivery', subTab: 'delivered' },
+        ],
+      },
+      {
+        eyebrow: 'Route Tools',
+        links: [
+          { label: 'Cluster Dispatch', tab: 'intelligence', subTab: 'clusters' },
+          { label: 'Route & ETA Planner', tab: 'intelligence', subTab: 'routes' },
+        ],
+      },
+      {
+        eyebrow: 'Partner Access',
+        links: [
+          { label: 'Open Delivery Portal', tab: 'delivery', subTab: 'open_portal' },
+          { label: 'Unassigned Orders', tab: 'owner', subTab: 'unassigned' },
         ],
       },
     ],
@@ -151,22 +206,32 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     id: 'alerts',
     label: 'Alerts',
-    primaryEyebrow: 'Customer Queries & Alerts',
-    primaryLinks: [
-      { label: 'Customer Queries & Alerts', tab: 'alerts' },
-    ],
-    secondaryColumns: [
+    columns: [
       {
-        eyebrow: 'Quick Support',
+        eyebrow: 'Support Inbox',
+        links: [
+          { label: 'Customer Queries & Alerts', tab: 'alerts' },
+        ],
+      },
+      {
+        eyebrow: 'Quick Follow-Up',
         links: [
           { label: 'All Orders', tab: 'owner', subTab: 'all' },
+          { label: 'Active Now', tab: 'owner', subTab: 'active' },
+        ],
+      },
+      {
+        eyebrow: 'Customer Records',
+        links: [
+          { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
+          { label: 'Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
         ],
       },
     ],
   },
 ];
 
-export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: NavbarProps) {
+export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront, onLogout }: NavbarProps) {
   const [hoveredId, setHoveredId] = useState<ActiveTab | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drilledId, setDrilledId] = useState<ActiveTab | null>(null);
@@ -213,7 +278,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
 
   return (
     <>
-      {/* Apple-style Blurred Page Backdrop when Desktop Mega-Menu Curtain is open */}
+      {/* Dimmed Backdrop behind full-width Mega-Menu */}
       <div
         className={`apple-curtain-backdrop ${curtainOpen ? 'open' : ''}`}
         onMouseEnter={() => setHoveredId(null)}
@@ -222,10 +287,10 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
       />
 
       <header
-        className={`apple-globalnav-wrap ${curtainOpen ? 'curtain-open' : ''}`}
+        className={`apple-globalnav-wrap admin-clean-nav ${curtainOpen ? 'curtain-open' : ''}`}
         onMouseLeave={() => setHoveredId(null)}
       >
-        <nav className="apple-globalnav" aria-label="Global navigation">
+        <nav className="apple-globalnav" aria-label="Admin navigation">
           <button
             type="button"
             className="apple-brand"
@@ -256,30 +321,38 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
                 </button>
               );
             })}
+          </div>
+
+          <div className="apple-nav-actions" onMouseEnter={() => setHoveredId(null)}>
             <button
               type="button"
-              role="menuitem"
-              className="apple-nav-link"
-              onMouseEnter={() => setHoveredId(null)}
+              className="admin-icon-btn nav-right-desktop"
               onClick={() => (onOpenStorefront ? onOpenStorefront() : handleSelect('owner', 'open_storefront'))}
-              title="Open Public Storefront"
+              aria-label="Open Storefront"
+              title="Open Storefront"
             >
-              <span>Storefront</span>
+              <Store size={17} strokeWidth={1.6} />
             </button>
             <button
               type="button"
-              role="menuitem"
-              className="apple-nav-link apple-nav-icon-btn"
-              onMouseEnter={() => setHoveredId(null)}
+              className="admin-icon-btn nav-right-desktop"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
             >
-              {theme === 'dark' ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
+              {theme === 'dark' ? <Sun size={17} strokeWidth={1.6} /> : <Moon size={17} strokeWidth={1.6} />}
             </button>
-          </div>
-
-          <div className="apple-nav-actions" onMouseEnter={() => setHoveredId(null)}>
+            {onLogout && (
+              <button
+                type="button"
+                className="admin-icon-btn nav-right-desktop"
+                onClick={onLogout}
+                aria-label="Sign Out"
+                title="Sign Out"
+              >
+                <LogOut size={16} strokeWidth={1.6} />
+              </button>
+            )}
             <button
               type="button"
               className={`apple-hamburger ${mobileOpen ? 'open' : ''}`}
@@ -293,35 +366,25 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
           </div>
         </nav>
 
-        {/* Apple-style Full-Width Frosted Mega-Menu Curtain */}
+        {/* Clean 3-Column Full-Width White Mega-Menu Curtain (Matching Reference Layout) */}
         <div className={`apple-megamenu-curtain ${curtainOpen ? 'open' : ''}`} aria-hidden={!curtainOpen}>
           <div className="apple-megamenu-inner">
             {hoveredConfig && (
               <div key={hoveredConfig.id} className="apple-megamenu-grid">
-                <div className="apple-megamenu-col primary">
-                  <div className="apple-megamenu-eyebrow">{hoveredConfig.primaryEyebrow}</div>
-                  {hoveredConfig.primaryLinks.map((link, idx) => (
-                    <button
-                      key={link.label}
-                      type="button"
-                      className="apple-megamenu-primary-link"
-                      style={{ animationDelay: `${idx * 35}ms` }}
-                      onClick={() => handleSelect(link.tab, link.subTab)}
-                    >
-                      {link.label}
-                    </button>
-                  ))}
-                </div>
-
-                {hoveredConfig.secondaryColumns.map((col) => (
+                {hoveredConfig.columns.map((col, colIdx) => (
                   <div key={col.eyebrow} className="apple-megamenu-col">
-                    <div className="apple-megamenu-eyebrow">{col.eyebrow}</div>
+                    <div
+                      className="apple-megamenu-eyebrow"
+                      style={{ animationDelay: `${colIdx * 25}ms` }}
+                    >
+                      {col.eyebrow}
+                    </div>
                     {col.links.map((link, idx) => (
                       <button
                         key={link.label}
                         type="button"
-                        className="apple-megamenu-sub-link"
-                        style={{ animationDelay: `${60 + idx * 30}ms` }}
+                        className="apple-megamenu-primary-link"
+                        style={{ animationDelay: `${30 + idx * 30}ms` }}
                         onClick={() => handleSelect(link.tab, link.subTab)}
                       >
                         {link.label}
@@ -334,7 +397,7 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
           </div>
         </div>
 
-        {/* Apple.com Full-Screen Roll-Down Mobile Curtain Menu with Drill-Down Sub-Menus */}
+        {/* Mobile Full-Screen Roll-Down Menu with Drill-Down Sub-Menus */}
         {createPortal(
           <div className={`apple-fs-menu ${mobileOpen ? 'open' : ''}`} aria-hidden={!mobileOpen}>
             <div className="apple-fs-menu-topbar">
@@ -353,20 +416,15 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
 
             <div className="apple-fs-viewport">
               <div className={`apple-fs-track ${drilledConfig ? 'drilled' : ''}`}>
-                {/* Pane 1: Main Top-Level Items */}
                 <div className="apple-fs-pane">
                   {NAV_CONFIG.map((item, idx) => (
                     <button
                       key={item.id}
                       type="button"
                       className={`apple-fs-item ${activeTab === item.id ? 'active' : ''}`}
-                      style={{ transitionDelay: mobileOpen ? `${60 + idx * 35}ms` : '0ms' }}
+                      style={{ transitionDelay: mobileOpen ? `${50 + idx * 30}ms` : '0ms' }}
                       onClick={() => {
-                        if (item.primaryLinks.length > 1) {
-                          setDrilledId(item.id);
-                        } else {
-                          handleSelect(item.id);
-                        }
+                        setDrilledId(item.id);
                       }}
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
@@ -380,59 +438,67 @@ export function Navbar({ activeTab, onNavigate, openAlerts, onOpenStorefront }: 
                   ))}
 
                   <div className="apple-fs-eyebrow" style={{ marginTop: 26 }}>
-                    Appearance
+                    Quick Links
                   </div>
                   <button
                     type="button"
                     className="apple-fs-item"
-                    style={{
-                      fontSize: 21,
-                      transitionDelay: mobileOpen ? `${60 + NAV_CONFIG.length * 35}ms` : '0ms',
-                    }}
+                    style={{ fontSize: 20 }}
+                    onClick={() => (onOpenStorefront ? onOpenStorefront() : handleSelect('owner', 'open_storefront'))}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <Store size={18} strokeWidth={1.7} />
+                      <span>Open Storefront</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="apple-fs-item"
+                    style={{ fontSize: 20 }}
                     onClick={toggleTheme}
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                      {theme === 'dark' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
+                      {theme === 'dark' ? <Sun size={18} strokeWidth={1.7} /> : <Moon size={18} strokeWidth={1.7} />}
                       <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
                     </span>
                   </button>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      className="apple-fs-item"
+                      style={{ fontSize: 20, color: 'var(--accent-rose)' }}
+                      onClick={() => {
+                        closeMobile();
+                        onLogout();
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                        <LogOut size={18} strokeWidth={1.7} />
+                        <span>Sign Out</span>
+                      </span>
+                    </button>
+                  )}
                 </div>
 
-                {/* Pane 2: Drilled Sub-Menu */}
                 <div className="apple-fs-pane">
-                  {drilledConfig && (
-                    <>
-                      <div className="apple-fs-eyebrow" style={{ marginTop: 0 }}>
-                        {drilledConfig.primaryEyebrow}
-                      </div>
-                      {drilledConfig.primaryLinks.map((link) => (
-                        <button
-                          key={link.label}
-                          type="button"
-                          className="apple-fs-subitem"
-                          onClick={() => handleSelect(link.tab, link.subTab)}
-                        >
-                          {link.label}
-                        </button>
-                      ))}
-
-                      {drilledConfig.secondaryColumns.map((col) => (
-                        <div key={col.eyebrow} style={{ display: 'flex', flexDirection: 'column' }}>
-                          <div className="apple-fs-eyebrow">{col.eyebrow}</div>
-                          {col.links.map((link) => (
-                            <button
-                              key={link.label}
-                              type="button"
-                              className="apple-fs-subitem secondary"
-                              onClick={() => handleSelect(link.tab, link.subTab)}
-                            >
-                              {link.label}
-                            </button>
-                          ))}
+                  {drilledConfig &&
+                    drilledConfig.columns.map((col, idx) => (
+                      <div key={col.eyebrow} style={{ display: 'flex', flexDirection: 'column', marginTop: idx === 0 ? 0 : 18 }}>
+                        <div className="apple-fs-eyebrow" style={{ marginTop: 0 }}>
+                          {col.eyebrow}
                         </div>
-                      ))}
-                    </>
-                  )}
+                        {col.links.map((link) => (
+                          <button
+                            key={link.label}
+                            type="button"
+                            className="apple-fs-subitem"
+                            onClick={() => handleSelect(link.tab, link.subTab)}
+                          >
+                            {link.label}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
                 </div>
               </div>
             </div>

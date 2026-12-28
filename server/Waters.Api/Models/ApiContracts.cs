@@ -22,6 +22,7 @@ public sealed class CreateOrderRequest
     [JsonPropertyName("preferred_date")] public string? PreferredDate { get; set; }
     [JsonPropertyName("preferred_time")] public string? PreferredTime { get; set; }
     [JsonPropertyName("payment_mode")] public string? PaymentMode { get; set; }
+    [JsonPropertyName("order_source")] public string? OrderSource { get; set; }
 }
 
 public sealed class UpdateOrderRequest
@@ -41,6 +42,7 @@ public sealed class UpdateOrderRequest
     [JsonPropertyName("preferred_date")] public string? PreferredDate { get; set; }
     [JsonPropertyName("preferred_time")] public string? PreferredTime { get; set; }
     [JsonPropertyName("payment_mode")] public string? PaymentMode { get; set; }
+    [JsonPropertyName("order_source")] public string? OrderSource { get; set; }
 }
 
 public sealed class CancelOrderRequest
@@ -150,8 +152,10 @@ public sealed class OrderQueryParams
     public string SortDir { get; set; } = "desc";
     public string? Status { get; set; }
     public string? OrderType { get; set; }
+    public string? OrderSource { get; set; }
     public long? AgentId { get; set; }
     public bool UnassignedOnly { get; set; }
+    public bool AssignedOnly { get; set; }
     public bool ActiveOnly { get; set; }
     public string? Phone { get; set; }
     public string? Search { get; set; }
@@ -171,6 +175,7 @@ public sealed class OrderStatsResponse
     [JsonPropertyName("total")] public long Total { get; set; }
     [JsonPropertyName("activeNow")] public long ActiveNow { get; set; }
     [JsonPropertyName("unassigned")] public long Unassigned { get; set; }
+    [JsonPropertyName("assigned")] public long Assigned { get; set; }
     [JsonPropertyName("orderMade")] public long OrderMade { get; set; }
     [JsonPropertyName("picked")] public long Picked { get; set; }
     [JsonPropertyName("inTransit")] public long InTransit { get; set; }
@@ -338,6 +343,8 @@ public sealed class RouteStopDto
     [JsonPropertyName("lng")] public double Lng { get; set; }
     [JsonPropertyName("sequence")] public int Sequence { get; set; }
     [JsonPropertyName("distanceFromPrevKm")] public double DistanceFromPrevKm { get; set; }
+    [JsonPropertyName("distanceFromStartKm")] public double DistanceFromStartKm { get; set; }
+    [JsonPropertyName("order_source")] public string OrderSource { get; set; } = "website";
     [JsonPropertyName("eta")] public string Eta { get; set; } = string.Empty;
 }
 
@@ -352,8 +359,25 @@ public sealed class AgentRoutePlanDto
     [JsonPropertyName("totalCans")] public int TotalCans { get; set; }
     [JsonPropertyName("optimizedKm")] public double OptimizedKm { get; set; }
     [JsonPropertyName("unoptimizedKm")] public double UnoptimizedKm { get; set; }
+    [JsonPropertyName("returnToDepotKm")] public double ReturnToDepotKm { get; set; }
     [JsonPropertyName("kmSaved")] public double KmSaved { get; set; }
+    [JsonPropertyName("totalDurationMins")] public int TotalDurationMins { get; set; }
+    [JsonPropertyName("tripsNeeded")] public int TripsNeeded { get; set; }
+    [JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "nearest-neighbor + 2-opt";
     [JsonPropertyName("stops")] public List<RouteStopDto> Stops { get; set; } = new();
+}
+
+public sealed class DepotSettingsDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "Central Water Depot";
+    [JsonPropertyName("address")] public string Address { get; set; } = string.Empty;
+    [JsonPropertyName("pincode")] public string Pincode { get; set; } = "560038";
+    [JsonPropertyName("lat")] public double Lat { get; set; } = 12.9784;
+    [JsonPropertyName("lng")] public double Lng { get; set; } = 77.6408;
+    [JsonPropertyName("shiftStartHour")] public int ShiftStartHour { get; set; } = 9;
+    [JsonPropertyName("avgSpeedKmh")] public double AvgSpeedKmh { get; set; } = 22;
+    [JsonPropertyName("stopServiceMins")] public int StopServiceMins { get; set; } = 6;
+    [JsonPropertyName("vehicleCapacityCans")] public int VehicleCapacityCans { get; set; } = 40;
 }
 
 public sealed class ClusterOrderItemDto

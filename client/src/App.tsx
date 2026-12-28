@@ -13,6 +13,9 @@ import { DeliveryDashboard } from './components/DeliveryDashboard';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DeliveryPortal } from './components/DeliveryPortal';
 import { LandingPage } from './components/LandingPage';
+import { AdminLogin, type AdminProfile } from './components/AdminLogin';
+
+const ADMIN_TOKEN_KEY = 'waters_admin_token';
 
 function resolveCurrentPath(): string {
   if (typeof window === 'undefined') return '/';
@@ -43,20 +46,98 @@ export default function App() {
     return <DeliveryPortal onNavigateRoute={navigateRoute} />;
   }
 
-  if (
-    normalized.startsWith('/admin') ||
-    normalized.startsWith('/dashboard') ||
-    normalized.startsWith('/owner') ||
-    normalized.startsWith('/console')
-  ) {
-    return <OwnerApp onNavigateRoute={navigateRoute} />;
+  // Strictly accessible via /admin URL only
+  if (normalized === '/admin' || normalized.startsWith('/admin/')) {
+    return <AdminGate onNavigateRoute={navigateRoute} />;
   }
 
-  // Default deployed homepage (/): Apple-style customer & business landing page
+  // Default homepage (/): Public customer & business storefront
   return <LandingPage onNavigateRoute={navigateRoute} />;
 }
 
-function OwnerApp({ onNavigateRoute }: { onNavigateRoute: (path: string) => void }) {
+function AdminGate({ onNavigateRoute }: { onNavigateRoute: (path: string) => void }) {
+  const [checking, setChecking] = useState(true);
+  const [configured, setConfigured] = useState(true);
+  const [admin, setAdmin] = useState<AdminProfile | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const init = async () => {
+      try {
+        const status = await api.getAdminAuthStatus();
+        if (cancelled) return;
+        setConfigured(status.configured);
+
+        const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+        if (status.configured && savedToken) {
+          try {
+            const me = await api.getAdminMe(savedToken);
+            if (!cancelled) setAdmin(me.admin);
+          } catch {
+            localStorage.removeItem(ADMIN_TOKEN_KEY);
+          }
+        }
+      } catch {
+        // Keep login screen visible on transient network error
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAuthenticated = useCallback((token: string, profile: AdminProfile) => {
+    localStorage.setItem(ADMIN_TOKEN_KEY, token);
+    setConfigured(true);
+    setAdmin(profile);
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    setAdmin(null);
+    if (token) {
+      try {
+        await api.adminLogout(token);
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
+  if (checking) {
+    return (
+      <div className="delivery-auth-shell">
+        <div className="glass-panel-strong delivery-auth-card" style={{ textAlign: 'center', padding: 36 }}>
+          <div style={{ fontSize: 14.5, color: 'var(--text-secondary)' }}>Verifying secure session...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!admin) {
+    return (
+      <AdminLogin
+        configured={configured}
+        onAuthenticated={handleAuthenticated}
+        onBackHome={() => onNavigateRoute('/')}
+      />
+    );
+  }
+
+  return <OwnerApp onNavigateRoute={onNavigateRoute} onLogout={handleLogout} />;
+}
+
+function OwnerApp({
+  onNavigateRoute,
+  onLogout,
+}: {
+  onNavigateRoute: (path: string) => void;
+  onLogout: () => void;
+}) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('owner');
   const [subTab, setSubTab] = useState<string | undefined>(undefined);
   const [navNonce, setNavNonce] = useState(0);
@@ -118,6 +199,7 @@ function OwnerApp({ onNavigateRoute }: { onNavigateRoute: (path: string) => void
         onNavigate={handleNavigate}
         openAlerts={openAlerts}
         onOpenStorefront={() => onNavigateRoute('/')}
+        onLogout={onLogout}
       />
 
       <main className="page-container">

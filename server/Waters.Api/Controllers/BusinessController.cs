@@ -220,6 +220,7 @@ public sealed class BusinessController : ControllerBase
             await _repo.CreateOrderAsync(new OrderRecord
             {
                 OrderType = "home",
+                OrderSource = "subscription",
                 WhatsappNumber = s.WhatsappNumber,
                 ContactPhone = s.WhatsappNumber,
                 CustomerName = s.CustomerName,
@@ -442,5 +443,33 @@ public sealed class BusinessController : ControllerBase
         var notify = body?.NotifyWhatsApp ?? false;
         var (routes, updatedStops, notifiedCount) = await _routeOptimizer.PublishOptimizedRoutesAsync(targetDate, notify);
         return Ok(new { date = targetDate, routes, updatedStops, notifiedCount });
+    }
+
+    [HttpGet("routes/depot")]
+    public async Task<IActionResult> GetDepot()
+    {
+        var depot = await _routeOptimizer.GetDepotSettingsAsync();
+        return Ok(new { depot });
+    }
+
+    [HttpPost("routes/depot")]
+    public async Task<IActionResult> SaveDepot([FromBody] DepotSettingsDto? body)
+    {
+        if (body is null)
+            return BadRequest(new { error = "Depot settings are required." });
+
+        var saved = await _routeOptimizer.SaveDepotSettingsAsync(body);
+        return Ok(new { depot = saved });
+    }
+
+    [HttpPost("routes/schedule-all")]
+    public async Task<IActionResult> ScheduleAllByDistance([FromBody] OptimizeRoutesRequest? body)
+    {
+        var targetDate = string.IsNullOrWhiteSpace(body?.Date)
+            ? DateTimeOffset.UtcNow.ToString("yyyy-MM-dd")
+            : body.Date;
+        var notify = body?.NotifyWhatsApp ?? false;
+        var (assignedOrders, totalStops, routes) = await _routeOptimizer.ScheduleAllByDistanceAsync(targetDate, notify);
+        return Ok(new { date = targetDate, assignedOrders, totalStops, routes });
     }
 }

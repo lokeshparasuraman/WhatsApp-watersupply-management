@@ -663,6 +663,7 @@ public sealed partial class ChatbotService
         var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
         {
             OrderType = draft.OrderType ?? "home",
+            OrderSource = "whatsapp",
             WhatsappNumber = from,
             ContactPhone = draft.ContactPhone ?? from,
             CustomerName = draft.CustomerName ?? "Customer",
@@ -750,6 +751,7 @@ public sealed partial class ChatbotService
         var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
         {
             OrderType = "home",
+            OrderSource = "whatsapp",
             WhatsappNumber = from,
             ContactPhone = string.IsNullOrEmpty(last.ContactPhone) ? from : last.ContactPhone,
             CustomerName = string.IsNullOrEmpty(last.CustomerName) ? "Customer" : last.CustomerName,

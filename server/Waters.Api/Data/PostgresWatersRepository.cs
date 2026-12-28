@@ -61,6 +61,12 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
             AddParam("orderType", query.OrderType);
         }
 
+        if (query.OrderSource is "website" or "whatsapp" or "phone" or "subscription")
+        {
+            where.Add("o.order_source = @orderSource");
+            AddParam("orderSource", query.OrderSource);
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Phone))
         {
             var phone = query.Phone.Trim();
@@ -71,6 +77,10 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         if (query.UnassignedOnly)
         {
             where.Add("o.assigned_agent_id IS NULL AND o.status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')");
+        }
+        else if (query.AssignedOnly)
+        {
+            where.Add("o.assigned_agent_id IS NOT NULL AND o.status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery')");
         }
         else if (query.AgentId is > 0)
         {
@@ -358,13 +368,13 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
                 can_size, can_count, festival_name, people_count,
                 address, area_name, pincode, landmark, lat, lng,
                 preferred_date, preferred_time, status, booked_at, updated_at,
-                unit_price, total_amount, payment_mode, payment_status, invoice_number
+                unit_price, total_amount, payment_mode, payment_status, invoice_number, order_source
             ) VALUES (
                 @code, @type, @customerId, @wa, @contact, @name,
                 @size, @count, @fest, @people,
                 @addr, @area, @pin, @land, @lat, @lng,
                 @prefDate, @prefTime, @status, @booked, @updated,
-                @unitPrice, @total, @payMode, @payStatus, @inv
+                @unitPrice, @total, @payMode, @payStatus, @inv, @source
             )
             RETURNING id
             """, conn, tx);
@@ -395,6 +405,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         cmd.Parameters.AddWithValue("payMode", order.PaymentMode);
         cmd.Parameters.AddWithValue("payStatus", order.PaymentStatus);
         cmd.Parameters.AddWithValue("inv", (object?)order.InvoiceNumber ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("source", order.OrderSource is "website" or "whatsapp" or "phone" or "subscription" ? order.OrderSource : "website");
 
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
 
@@ -585,6 +596,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
               COUNT(*) AS total,
               COALESCE(SUM(CASE WHEN status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END), 0) AS active_now,
               COALESCE(SUM(CASE WHEN assigned_agent_id IS NULL AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END), 0) AS unassigned,
+              COALESCE(SUM(CASE WHEN assigned_agent_id IS NOT NULL AND status IN ('order_made', 'picked', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END), 0) AS assigned,
               COALESCE(SUM(CASE WHEN status = 'order_made' THEN 1 ELSE 0 END), 0) AS order_made,
               COALESCE(SUM(CASE WHEN status = 'picked' THEN 1 ELSE 0 END), 0) AS picked,
               COALESCE(SUM(CASE WHEN status = 'in_transit' THEN 1 ELSE 0 END), 0) AS in_transit,
@@ -602,14 +614,15 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
                 stats.Total = reader.GetInt64(0);
                 stats.ActiveNow = reader.GetInt64(1);
                 stats.Unassigned = reader.GetInt64(2);
-                stats.OrderMade = reader.GetInt64(3);
-                stats.Picked = reader.GetInt64(4);
-                stats.InTransit = reader.GetInt64(5);
-                stats.OutForDelivery = reader.GetInt64(6);
-                stats.Delivered = reader.GetInt64(7);
-                stats.CancelledOrders = reader.GetInt64(8);
-                stats.HomeOrders = reader.GetInt64(9);
-                stats.CommercialOrders = reader.GetInt64(10);
+                stats.Assigned = reader.GetInt64(3);
+                stats.OrderMade = reader.GetInt64(4);
+                stats.Picked = reader.GetInt64(5);
+                stats.InTransit = reader.GetInt64(6);
+                stats.OutForDelivery = reader.GetInt64(7);
+                stats.Delivered = reader.GetInt64(8);
+                stats.CancelledOrders = reader.GetInt64(9);
+                stats.HomeOrders = reader.GetInt64(10);
+                stats.CommercialOrders = reader.GetInt64(11);
             }
         }
 
@@ -2035,6 +2048,7 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
             RouteSequence = GetNullableInt32(r, "route_sequence"),
             FailureReason = GetNullableString(r, "failure_reason"),
             InvoiceNumber = GetNullableString(r, "invoice_number"),
+            OrderSource = GetNullableString(r, "order_source") ?? "website",
         };
     }
 

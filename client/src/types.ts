@@ -7,11 +7,13 @@ export type OrderStatus =
   | 'failed'
   | 'cancelled';
 export type AssignmentMethod = 'manual' | 'distance' | 'pincode' | 'area';
+export type OrderSource = 'website' | 'whatsapp' | 'phone' | 'subscription';
 
 export interface Order {
   id: number;
   order_code: string;
   order_type: 'home' | 'commercial';
+  order_source?: OrderSource;
   whatsapp_number: string;
   contact_phone: string;
   customer_name: string;
@@ -67,6 +69,7 @@ export interface OrderStats {
   total: number;
   activeNow: number;
   unassigned: number;
+  assigned?: number;
   orderMade: number;
   picked: number;
   inTransit: number;
@@ -239,6 +242,18 @@ export interface SupplierOrderRecord {
   received_at: string | null;
 }
 
+export interface DepotSettings {
+  name: string;
+  address: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+  shiftStartHour: number;
+  avgSpeedKmh: number;
+  stopServiceMins: number;
+  vehicleCapacityCans: number;
+}
+
 export interface AgentRoutePlan {
   agentId: number;
   agentName: string;
@@ -247,7 +262,11 @@ export interface AgentRoutePlan {
   totalCans: number;
   optimizedKm: number;
   unoptimizedKm: number;
+  returnToDepotKm?: number;
   kmSaved: number;
+  totalDurationMins?: number;
+  tripsNeeded?: number;
+  algorithm?: string;
   stops: Array<{
     id: number;
     order_code: string;
@@ -263,6 +282,8 @@ export interface AgentRoutePlan {
     status: string;
     sequence: number;
     distanceFromPrevKm: number;
+    distanceFromStartKm?: number;
+    order_source?: OrderSource;
     eta: string;
   }>;
 }

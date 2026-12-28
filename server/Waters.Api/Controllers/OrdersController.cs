@@ -42,8 +42,10 @@ public sealed class OrdersController : ControllerBase
         [FromQuery] string sortDir = "desc",
         [FromQuery] string? status = null,
         [FromQuery] string? orderType = null,
+        [FromQuery] string? orderSource = null,
         [FromQuery] long? agentId = null,
         [FromQuery] bool unassignedOnly = false,
+        [FromQuery] bool assignedOnly = false,
         [FromQuery] bool activeOnly = false,
         [FromQuery] string? phone = null,
         [FromQuery] string? search = null)
@@ -60,8 +62,10 @@ public sealed class OrdersController : ControllerBase
             SortDir = sortDir,
             Status = status,
             OrderType = orderType,
+            OrderSource = orderSource,
             AgentId = agentId,
             UnassignedOnly = unassignedOnly,
+            AssignedOnly = assignedOnly,
             ActiveOnly = activeOnly,
             Phone = phone,
             Search = search,
@@ -149,6 +153,7 @@ public sealed class OrdersController : ControllerBase
             PaymentMode = paymentMode,
             PaymentStatus = paymentStatus,
             AddressLabel = body.AddressLabel,
+            OrderSource = body.OrderSource is "website" or "whatsapp" or "phone" or "subscription" ? body.OrderSource : "website",
         };
 
         var (id, orderCode) = await _repo.CreateOrderAsync(record);

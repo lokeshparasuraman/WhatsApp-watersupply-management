@@ -47,13 +47,17 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
   const [method, setMethod] = useState<AssignmentMethod>('pincode');
   const [selectedAgentId, setSelectedAgentId] = useState<number>(order.assigned_agent_id || agents[0]?.id || 1);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useScrollLock(true);
 
   const handleConfirm = async () => {
     setBusy(true);
+    setError(null);
     try {
       await onAssign(method, method === 'manual' ? selectedAgentId : undefined);
       onClose();
+    } catch (err) {
+      setError((err as Error).message || 'Could not assign delivery partner.');
     } finally {
       setBusy(false);
     }
@@ -137,6 +141,22 @@ export function AssignModal({ order, agents, onClose, onAssign }: AssignModalPro
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {error && (
+          <div
+            style={{
+              padding: '10px 14px',
+              borderRadius: 12,
+              background: 'rgba(225, 29, 72, 0.1)',
+              border: '1px solid rgba(225, 29, 72, 0.25)',
+              color: 'var(--accent-rose)',
+              fontSize: 13,
+              marginBottom: 14,
+            }}
+          >
+            {error}
           </div>
         )}
 

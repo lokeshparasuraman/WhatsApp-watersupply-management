@@ -15,7 +15,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { api } from '../api';
-import type { AgentRoutePlan, DeliveryAgent, OrderCluster } from '../types';
+import type { AgentRoutePlan, DeliveryAgent, DepotSettings, OrderCluster } from '../types';
 import { SlidingPillTabs } from './SlidingPillTabs';
 import { AppleSelect } from './AppleSelect';
 
@@ -43,6 +43,20 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
   const [assigningClusterId, setAssigningClusterId] = useState<string | null>(null);
 
   const [routes, setRoutes] = useState<AgentRoutePlan[]>([]);
+  const [depot, setDepot] = useState<DepotSettings>({
+    name: 'Central Water Depot',
+    address: '',
+    pincode: '560038',
+    lat: 12.9784,
+    lng: 77.6408,
+    shiftStartHour: 9,
+    avgSpeedKmh: 22,
+    stopServiceMins: 6,
+    vehicleCapacityCans: 40,
+  });
+  const [showDepotForm, setShowDepotForm] = useState(false);
+  const [savingDepot, setSavingDepot] = useState(false);
+  const [schedulingAll, setSchedulingAll] = useState(false);
   const [forecast, setForecast] = useState<Awaited<ReturnType<typeof api.getForecast>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [optimizing, setOptimizing] = useState(false);
@@ -56,16 +70,18 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cRes, aRes, rRes, fRes] = await Promise.all([
+      const [cRes, aRes, rRes, fRes, dRes] = await Promise.all([
         api.getOrderClusters({ mode: clusterMode, radiusKm, includeAssigned }),
         api.getAgents(date),
         api.getRoutePlan(date),
         api.getForecast(),
+        api.getDepotSettings(),
       ]);
       setClusters(cRes.clusters);
       setAgents(aRes.data);
       setRoutes(rRes.routes);
       setForecast(fRes);
+      if (dRes?.depot) setDepot(dRes.depot);
     } catch (err) {
       onNotify((err as Error).message);
     } finally {
@@ -112,6 +128,38 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
       onNotify((err as Error).message);
     } finally {
       setOptimizing(false);
+    }
+  };
+
+  const handleSaveDepot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDepot(true);
+    try {
+      const res = await api.saveDepotSettings({ ...depot, lat: 0, lng: 0 });
+      setDepot(res.depot);
+      setShowDepotForm(false);
+      onNotify(`Start point updated to ${res.depot.name} (${res.depot.pincode}).`);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setSavingDepot(false);
+    }
+  };
+
+  const handleScheduleAll = async () => {
+    setSchedulingAll(true);
+    try {
+      const res = await api.scheduleAllByDistance(date, false);
+      setRoutes(res.routes);
+      onNotify(
+        `Scheduled ${res.assignedOrders} unassigned orders & optimized ${res.totalStops} stops from ${depot.name} (2-Opt).`
+      );
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setSchedulingAll(false);
     }
   };
 
@@ -323,16 +371,93 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-glass btn-sm"
+                onClick={() => setShowDepotForm((v) => !v)}
+              >
+                <MapPin size={14} />
+                Start: {depot.name} ({depot.pincode})
+              </button>
+              <button
+                type="button"
+                className="btn btn-indigo btn-sm"
+                onClick={handleScheduleAll}
+                disabled={schedulingAll || optimizing}
+              >
+                <Layers size={14} />
+                {schedulingAll ? 'Scheduling...' : 'Schedule All by Distance'}
+              </button>
               <button type="button" className="btn btn-glass btn-sm" onClick={() => handleOptimize(false)} disabled={optimizing}>
                 <Sparkles size={14} />
-                Save Sequence
+                Re-Optimize (2-Opt)
               </button>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => handleOptimize(true)} disabled={optimizing}>
                 <Send size={14} />
-                {optimizing ? 'Publishing...' : 'Publish & Send WhatsApp ETAs'}
+                {optimizing ? 'Publishing...' : 'Send WhatsApp ETAs'}
               </button>
             </div>
           </div>
+
+          {showDepotForm && (
+            <form onSubmit={handleSaveDepot} className="glass-panel responsive-form-bar" style={{ marginBottom: 18 }}>
+              <div className="field-group" style={{ flex: '2 1 180px' }}>
+                <label className="field-label">Depot / Start Point Name</label>
+                <input
+                  className="glass-input"
+                  required
+                  value={depot.name}
+                  onChange={(e) => setDepot((d) => ({ ...d, name: e.target.value }))}
+                />
+              </div>
+              <div className="field-group" style={{ flex: '1 1 120px' }}>
+                <label className="field-label">Start Pincode</label>
+                <input
+                  className="glass-input"
+                  required
+                  maxLength={6}
+                  value={depot.pincode}
+                  onChange={(e) => setDepot((d) => ({ ...d, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                />
+              </div>
+              <div className="field-group" style={{ flex: '1 1 110px' }}>
+                <label className="field-label">Start Hour (24h)</label>
+                <input
+                  type="number"
+                  min={4}
+                  max={16}
+                  className="glass-input"
+                  value={depot.shiftStartHour}
+                  onChange={(e) => setDepot((d) => ({ ...d, shiftStartHour: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="field-group" style={{ flex: '1 1 110px' }}>
+                <label className="field-label">Speed (km/h)</label>
+                <input
+                  type="number"
+                  min={5}
+                  max={80}
+                  className="glass-input"
+                  value={depot.avgSpeedKmh}
+                  onChange={(e) => setDepot((d) => ({ ...d, avgSpeedKmh: Number(e.target.value) }))}
+                />
+              </div>
+              <div className="field-group" style={{ flex: '1 1 120px' }}>
+                <label className="field-label">Van Cap (cans)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  className="glass-input"
+                  value={depot.vehicleCapacityCans}
+                  onChange={(e) => setDepot((d) => ({ ...d, vehicleCapacityCans: Number(e.target.value) }))}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary responsive-form-submit" disabled={savingDepot}>
+                {savingDepot ? 'Saving...' : 'Save Start Point'}
+              </button>
+            </form>
+          )}
 
           {loading ? (
             <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
@@ -348,14 +473,27 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                         <Truck size={16} color="#0071e3" style={{ flexShrink: 0 }} />
                         <span style={{ minWidth: 0 }}>{r.agentName}</span>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{r.vehicleInfo}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {r.vehicleInfo} · {r.algorithm || '2-Opt'}
+                      </div>
                     </div>
                     <span className="pill pill-delivered">{r.optimizedKm} km</span>
                   </div>
 
-                  <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
                     <span className="pill pill-home">{r.totalStops} stops</span>
                     <span className="pill pill-order_made">{r.totalCans} cans</span>
+                    {r.tripsNeeded && r.tripsNeeded > 1 && (
+                      <span className="pill pill-commercial">{r.tripsNeeded} trips</span>
+                    )}
+                    {r.totalDurationMins ? (
+                      <span className="pill pill-in_transit">~{r.totalDurationMins} min</span>
+                    ) : null}
+                    {r.returnToDepotKm ? (
+                      <span className="pill" style={{ background: 'rgba(100,116,139,0.12)', color: 'var(--text-secondary)' }}>
+                        Return {r.returnToDepotKm} km
+                      </span>
+                    ) : null}
                     {r.kmSaved > 0 && <span className="pill pill-picked">Saved {r.kmSaved} km</span>}
                   </div>
 
@@ -372,11 +510,28 @@ export function IntelligenceHub({ initialSubTab, onNotify }: IntelligenceHubProp
                           style={{ padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}
                         >
                           <div style={{ minWidth: 0, flex: '1 1 170px' }}>
-                            <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                              #{stop.sequence} · {stop.customer_name} ({stop.order_code})
+                            <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>#{stop.sequence} · {stop.customer_name} ({stop.order_code})</span>
+                              {stop.order_source && (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    padding: '1px 6px',
+                                    borderRadius: 99,
+                                    background: stop.order_source === 'whatsapp' ? 'rgba(22,163,74,0.14)' : 'rgba(0,113,227,0.12)',
+                                    color: stop.order_source === 'whatsapp' ? '#15803d' : '#0071e3',
+                                  }}
+                                >
+                                  {stop.order_source === 'whatsapp' ? 'WA' : stop.order_source === 'phone' ? 'PH' : 'WEB'}
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                               {stop.area_name} · {stop.can_count} × {stop.can_size} · +{stop.distanceFromPrevKm} km
+                              {typeof stop.distanceFromStartKm === 'number'
+                                ? ` · ${stop.distanceFromStartKm} km from start`
+                                : ''}
                             </div>
                           </div>
                           <span className="pill pill-in_transit" style={{ flexShrink: 0 }}>

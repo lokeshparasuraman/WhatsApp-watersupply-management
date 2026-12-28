@@ -31,7 +31,7 @@ import { SlidingPillTabs } from './SlidingPillTabs';
 import { AppleSelect } from './AppleSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned';
+type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned' | 'assigned';
 
 interface OwnerDashboardProps {
   initialSubTab?: string;
@@ -73,7 +73,9 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [unassignedOnly, setUnassignedOnly] = useState(false);
+  const [assignedOnly, setAssignedOnly] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,18 +100,21 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     ? 'active'
     : unassignedOnly
       ? 'unassigned'
-      : statusFilter === 'cancelled'
-        ? 'cancelled'
-        : typeFilter === 'home'
-          ? 'home'
-          : typeFilter === 'commercial'
-            ? 'commercial'
-            : 'all';
+      : assignedOnly
+        ? 'assigned'
+        : statusFilter === 'cancelled'
+          ? 'cancelled'
+          : typeFilter === 'home'
+            ? 'home'
+            : typeFilter === 'commercial'
+              ? 'commercial'
+              : 'all';
 
   const handleSegmentChange = (seg: OwnerSegment) => {
     setPage(1);
     setActiveOnly(seg === 'active');
     setUnassignedOnly(seg === 'unassigned');
+    setAssignedOnly(seg === 'assigned');
     setStatusFilter(seg === 'cancelled' ? 'cancelled' : '');
     setTypeFilter(seg === 'home' ? 'home' : seg === 'commercial' ? 'commercial' : '');
   };
@@ -118,7 +123,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     if (!initialSubTab) return;
     if (initialSubTab === 'phone_desk') {
       setStaffOrderOpen(true);
-    } else if (['active', 'all', 'home', 'commercial', 'cancelled', 'unassigned'].includes(initialSubTab)) {
+    } else if (['active', 'all', 'home', 'commercial', 'cancelled', 'unassigned', 'assigned'].includes(initialSubTab)) {
       handleSegmentChange(initialSubTab as OwnerSegment);
     }
   }, [initialSubTab]);
@@ -142,14 +147,22 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           sortDir,
           status: statusFilter,
           orderType: typeFilter,
+          orderSource: sourceFilter,
           unassignedOnly,
+          assignedOnly,
           activeOnly,
           search: searchQuery,
         }),
         api.getStats(),
         api.getAgents(),
       ]);
-      setOrders(ordersRes.data);
+      // Strict client-side guard so assigned orders NEVER show in Unassigned (and vice versa)
+      const filteredRows = unassignedOnly
+        ? ordersRes.data.filter((o) => !o.assigned_agent_id && !o.agent_name)
+        : assignedOnly
+          ? ordersRes.data.filter((o) => Boolean(o.assigned_agent_id || o.agent_name))
+          : ordersRes.data;
+      setOrders(filteredRows);
       setMeta(ordersRes.meta);
       setStats(statsRes);
       onStatsUpdated(statsRes);
@@ -159,7 +172,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortDir, statusFilter, typeFilter, unassignedOnly, activeOnly, searchQuery, onNotify, onStatsUpdated]);
+  }, [page, sortBy, sortDir, statusFilter, typeFilter, sourceFilter, unassignedOnly, assignedOnly, activeOnly, searchQuery, onNotify, onStatsUpdated]);
 
   useEffect(() => {
     void loadData();
@@ -171,9 +184,40 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
 
   const handleAssignOrder = async (method: AssignmentMethod, agentId?: number) => {
     if (!assignModalOrder) return;
-    const res = await api.assignOrder(assignModalOrder.id, method, agentId);
-    onNotify(`${assignModalOrder.order_code}: ${res.reason}`);
-    await loadData();
+    const targetId = assignModalOrder.id;
+    const targetCode = assignModalOrder.order_code;
+    const wasUnassigned = !assignModalOrder.assigned_agent_id;
+    const res = await api.assignOrder(targetId, method, agentId);
+
+    // Immediately update UI state so the order switches from "Assign" -> driver name with zero delay
+    setOrders((prev) =>
+      unassignedOnly
+        ? prev.filter((o) => o.id !== targetId)
+        : prev.map((o) =>
+            o.id === targetId
+              ? {
+                  ...o,
+                  assigned_agent_id: res.agentId,
+                  agent_name: res.agentName,
+                  assignment_method: res.method,
+                }
+              : o
+          )
+    );
+    if (wasUnassigned) {
+      setStats((prev) =>
+        prev
+          ? {
+              ...prev,
+              unassigned: Math.max(0, Number(prev.unassigned || 0) - 1),
+              assigned: Number(prev.assigned ?? Math.max(0, Number(prev.activeNow || 0) - Number(prev.unassigned || 0))) + 1,
+            }
+          : prev
+      );
+    }
+
+    onNotify(`${targetCode}: Assigned to ${res.agentName} (${res.method})`);
+    void loadData();
   };
 
   const handleBulkAssign = async () => {
@@ -391,6 +435,20 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           <button
             type="button"
             className="glass-card kpi-card kpi-card-interactive"
+            data-active={activeSegment === 'assigned'}
+            onClick={() => handleSegmentChange('assigned')}
+          >
+            <span className="kpi-label">
+              Assigned <UserPlus size={15} color="var(--accent-mint)" />
+            </span>
+            <span className="kpi-value" style={{ color: 'var(--accent-mint)' }}>
+              {Number(stats.assigned ?? Math.max(0, Number(stats.activeNow || 0) - Number(stats.unassigned || 0))).toLocaleString('en-IN')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="glass-card kpi-card kpi-card-interactive"
             data-active={activeSegment === 'home'}
             onClick={() => handleSegmentChange('home')}
           >
@@ -456,10 +514,15 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           onChange={handleSegmentChange}
           items={[
             { id: 'active', label: 'Active Now', badge: stats ? Number(stats.activeNow || 0) : 0 },
+            { id: 'unassigned', label: 'Unassigned', badge: stats ? Number(stats.unassigned || 0) : 0 },
+            {
+              id: 'assigned',
+              label: 'Assigned',
+              badge: stats ? Number(stats.assigned ?? Math.max(0, Number(stats.activeNow || 0) - Number(stats.unassigned || 0))) : 0,
+            },
             { id: 'all', label: 'All Orders' },
             { id: 'home', label: 'Home' },
             { id: 'commercial', label: 'Commercial' },
-            { id: 'unassigned', label: 'Unassigned', badge: stats ? Number(stats.unassigned || 0) : 0 },
             { id: 'cancelled', label: 'Cancelled', badge: stats ? Number(stats.cancelledOrders || 0) : 0 },
           ]}
         />
@@ -556,6 +619,22 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
             { value: 'commercial', label: 'Commercial' },
           ]}
         />
+
+        <AppleSelect<string>
+          value={sourceFilter}
+          onChange={(val) => {
+            setSourceFilter(val);
+            setPage(1);
+          }}
+          ariaLabel="Filter by order source"
+          options={[
+            { value: '', label: 'All Sources' },
+            { value: 'website', label: 'Website' },
+            { value: 'whatsapp', label: 'WhatsApp' },
+            { value: 'phone', label: 'Phone Desk' },
+            { value: 'subscription', label: 'Auto-Refill' },
+          ]}
+        />
       </div>
 
       {/* Orders Table / Responsive Card List */}
@@ -588,9 +667,40 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                     <tr key={order.id}>
                       <td>
                         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{order.order_code}</div>
-                        <div style={{ marginTop: 4 }}>
+                        <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                           <span className={`pill pill-${order.order_type}`}>
                             {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
+                          </span>
+                          <span
+                            className="pill"
+                            style={{
+                              fontSize: 10.5,
+                              padding: '2px 7px',
+                              background:
+                                order.order_source === 'whatsapp'
+                                  ? 'rgba(22, 163, 74, 0.14)'
+                                  : order.order_source === 'phone'
+                                    ? 'rgba(217, 119, 6, 0.14)'
+                                    : order.order_source === 'subscription'
+                                      ? 'rgba(88, 86, 214, 0.14)'
+                                      : 'rgba(0, 113, 227, 0.12)',
+                              color:
+                                order.order_source === 'whatsapp'
+                                  ? '#15803d'
+                                  : order.order_source === 'phone'
+                                    ? '#b45309'
+                                    : order.order_source === 'subscription'
+                                      ? '#4338ca'
+                                      : '#0071e3',
+                            }}
+                          >
+                            {order.order_source === 'whatsapp'
+                              ? 'WhatsApp'
+                              : order.order_source === 'phone'
+                                ? 'Phone'
+                                : order.order_source === 'subscription'
+                                  ? 'Auto-Refill'
+                                  : 'Website'}
                           </span>
                         </div>
                         <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -672,9 +782,14 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       </td>
 
                       <td>
-                        {order.agent_name ? (
+                        {order.agent_name || order.assigned_agent_id ? (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={{ fontWeight: 600, fontSize: 13.5 }}>{order.agent_name}</span>
+                            <span style={{ fontWeight: 600, fontSize: 13.5 }}>
+                              {order.agent_name || `Partner #${order.assigned_agent_id}`}
+                            </span>
+                            <span className="pill pill-delivered" style={{ width: 'fit-content', fontSize: 10.5, padding: '2px 7px' }}>
+                              Assigned
+                            </span>
                             {order.status !== 'cancelled' && order.status !== 'delivered' && (
                               <button
                                 type="button"
@@ -682,7 +797,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                                 style={{ width: 'fit-content', padding: '4px 10px', fontSize: 12 }}
                                 onClick={() => setAssignModalOrder(order)}
                               >
-                                Change
+                                Reassign
                               </button>
                             )}
                           </div>
@@ -750,10 +865,37 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                 {orders.map((order) => (
                   <div key={order.id} className="mobile-order-card">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: 15.5 }}>{order.order_code}</span>
                         <span className={`pill pill-${order.order_type}`} style={{ fontSize: 11, padding: '2px 8px' }}>
                           {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
+                        </span>
+                        <span
+                          className="pill"
+                          style={{
+                            fontSize: 10.5,
+                            padding: '2px 7px',
+                            background:
+                              order.order_source === 'whatsapp'
+                                ? 'rgba(22, 163, 74, 0.14)'
+                                : order.order_source === 'phone'
+                                  ? 'rgba(217, 119, 6, 0.14)'
+                                  : 'rgba(0, 113, 227, 0.12)',
+                            color:
+                              order.order_source === 'whatsapp'
+                                ? '#15803d'
+                                : order.order_source === 'phone'
+                                  ? '#b45309'
+                                  : '#0071e3',
+                          }}
+                        >
+                          {order.order_source === 'whatsapp'
+                            ? 'WhatsApp'
+                            : order.order_source === 'phone'
+                              ? 'Phone'
+                              : order.order_source === 'subscription'
+                                ? 'Auto-Refill'
+                                : 'Website'}
                         </span>
                       </div>
                       <select
@@ -809,7 +951,10 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
                       <span>{order.preferred_date} · {order.preferred_time}</span>
                       <span>
-                        Driver: <strong>{order.agent_name || 'Unassigned'}</strong>
+                        Driver:{' '}
+                        <strong>
+                          {order.agent_name || (order.assigned_agent_id ? `Partner #${order.assigned_agent_id}` : 'Unassigned')}
+                        </strong>
                       </span>
                     </div>
 
@@ -817,11 +962,11 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                       {order.status !== 'cancelled' && order.status !== 'delivered' && (
                         <button
                           type="button"
-                          className={`btn btn-sm ${order.agent_name ? 'btn-soft-blue' : 'btn-primary'}`}
+                          className={`btn btn-sm ${order.agent_name || order.assigned_agent_id ? 'btn-soft-blue' : 'btn-primary'}`}
                           onClick={() => setAssignModalOrder(order)}
                         >
                           <UserPlus size={14} />
-                          {order.agent_name ? 'Reassign' : 'Assign'}
+                          {order.agent_name || order.assigned_agent_id ? 'Reassign' : 'Assign'}
                         </button>
                       )}
                       <button

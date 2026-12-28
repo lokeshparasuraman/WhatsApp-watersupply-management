@@ -110,7 +110,7 @@ export function DeliveryDashboard({
   };
 
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [allDates, setAllDates] = useState<boolean>(false);
+  const [allDates, setAllDates] = useState<boolean>(true);
   const [searchInput, setSearchInput] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);

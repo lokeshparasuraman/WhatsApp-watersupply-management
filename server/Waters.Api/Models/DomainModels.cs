@@ -75,6 +75,7 @@ public sealed class OrderRecord
     [JsonPropertyName("route_sequence")] public int? RouteSequence { get; set; }
     [JsonPropertyName("failure_reason")] public string? FailureReason { get; set; }
     [JsonPropertyName("invoice_number")] public string? InvoiceNumber { get; set; }
+    [JsonPropertyName("order_source")] public string OrderSource { get; set; } = "website";
 }
 
 public sealed class DeliveryAgentRecord

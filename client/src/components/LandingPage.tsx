@@ -452,6 +452,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           preferred_date: preferredDate,
           preferred_time: preferredTime,
           payment_mode: paymentMode,
+          order_source: 'website',
         });
 
         createdList.push({
@@ -592,9 +593,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
             </button>
             <button type="button" className="lp-nav-link" onClick={() => onNavigateRoute('/delivery')}>
               Delivery Partner
-            </button>
-            <button type="button" className="lp-nav-link" onClick={() => onNavigateRoute('/admin')}>
-              Console
             </button>
           </div>
 
@@ -746,16 +744,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                   }}
                 >
                   Delivery Partner
-                </button>
-                <button
-                  type="button"
-                  className="apple-fs-subitem secondary"
-                  onClick={() => {
-                    setMobileNavOpen(false);
-                    onNavigateRoute('/admin');
-                  }}
-                >
-                  Owner Console
                 </button>
               </div>
             </div>
@@ -1502,9 +1490,6 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                 </button>
                 <button type="button" className="lp-footer-link" onClick={() => onNavigateRoute('/delivery')}>
                   Delivery Partner Portal
-                </button>
-                <button type="button" className="lp-footer-link" onClick={() => onNavigateRoute('/admin')}>
-                  Owner Command Console
                 </button>
               </div>
             </div>
