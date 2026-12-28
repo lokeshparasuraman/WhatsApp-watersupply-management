@@ -247,6 +247,23 @@ export const api = {
     });
   },
 
+  rescheduleOrder(
+    orderId: number,
+    payload: { preferredDate: string; preferredTime?: string; reason?: string }
+  ) {
+    return request<{
+      id: number;
+      order_code: string;
+      preferred_date: string;
+      preferred_time: string;
+      status: OrderStatus;
+      failure_reason: string;
+    }>(`/api/orders/${orderId}/reschedule`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getAgents(date?: string) {
     const qs = date ? `?date=${encodeURIComponent(date)}` : '';
     return request<{ data: DeliveryAgent[] }>(`/api/agents${qs}`);

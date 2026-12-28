@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Banknote,
   Building2,
+  CalendarDays,
   CheckCircle2,
   Compass,
   MapPin,
@@ -124,6 +125,13 @@ export function DeliveryDashboard({
   const [activeOrderModal, setActiveOrderModal] = useState<Order | null>(null);
   const [failPanelOrderId, setFailPanelOrderId] = useState<number | null>(null);
   const [failureReason, setFailureReason] = useState<string>(FAILURE_REASONS[0]);
+  const [rescheduleOrderId, setRescheduleOrderId] = useState<number | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [rescheduleReason, setRescheduleReason] = useState<string>('');
 
   useScrollLock(activeOrderModal !== null);
 
@@ -238,6 +246,80 @@ export function DeliveryDashboard({
       setUpdatingId(null);
     }
   };
+
+  const getTomorrowIso = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+
+  const handleRescheduleOrder = async (order: Order, targetDate: string, reasonText?: string) => {
+    if (!targetDate) {
+      onNotify('Please select a delivery date.');
+      return;
+    }
+    setUpdatingId(order.id);
+    try {
+      const res = await api.rescheduleOrder(order.id, {
+        preferredDate: targetDate,
+        reason: reasonText?.trim() || undefined,
+      });
+      setRescheduleOrderId(null);
+      setRescheduleReason('');
+      setFailPanelOrderId(null);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                preferred_date: res.preferred_date,
+                preferred_time: res.preferred_time,
+                status: res.status,
+                failure_reason: res.failure_reason,
+                route_sequence: null,
+              }
+            : o
+        )
+      );
+      setActiveOrderModal((prev) =>
+        prev && prev.id === order.id
+          ? {
+              ...prev,
+              preferred_date: res.preferred_date,
+              preferred_time: res.preferred_time,
+              status: res.status,
+              failure_reason: res.failure_reason,
+              route_sequence: null,
+            }
+          : prev
+      );
+      onNotify(`${order.order_code} moved to ${targetDate}.`);
+      await loadOrders();
+      if (!lockedAgent) await loadAgents();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const dateWiseHistory = useMemo(() => {
+    const groups = new Map<
+      string,
+      { date: string; count: number; cans: number; cash: number; empties: number }
+    >();
+    for (const o of orders) {
+      if (o.status !== 'delivered') continue;
+      const dateKey = (o.delivered_at ? o.delivered_at.slice(0, 10) : o.preferred_date) || 'Unknown';
+      const entry = groups.get(dateKey) ?? { date: dateKey, count: 0, cans: 0, cash: 0, empties: 0 };
+      entry.count += 1;
+      entry.cans += Number(o.can_count || 0);
+      entry.cash += Number(o.cash_collected || 0);
+      entry.empties += Number(o.empty_cans_returned || 0);
+      groups.set(dateKey, entry);
+    }
+    return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date));
+  }, [orders]);
 
   const handleStartShiftBatch = async () => {
     const waiting = orders.filter((o) => o.status === 'order_made');
@@ -518,6 +600,7 @@ export function DeliveryDashboard({
           orders={orders}
           onSelectOrder={(order) => {
             setFailPanelOrderId(null);
+            setRescheduleOrderId(null);
             setActiveOrderModal(order);
           }}
           onNotify={onNotify}
@@ -526,13 +609,51 @@ export function DeliveryDashboard({
         <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
           Loading assigned deliveries...
         </div>
-      ) : visibleOrders.length === 0 ? (
-        <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
-          <Package size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-          <div>No matching {activeFilter === 'all' ? '' : activeFilter} stops found.</div>
-        </div>
       ) : (
-        <div className="delivery-grid">
+        <>
+          {activeFilter === 'delivered' && allDates && dateWiseHistory.length > 0 && (
+            <div className="glass-panel" style={{ padding: 14, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, marginBottom: 10 }}>
+                <CalendarDays size={15} color="var(--accent-blue)" />
+                <span>Date-Wise Delivery History ({dateWiseHistory.length} {dateWiseHistory.length === 1 ? 'day' : 'days'})</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {dateWiseHistory.map((g) => (
+                  <button
+                    key={g.date}
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    style={{
+                      display: 'inline-flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      gap: 2,
+                      padding: '8px 12px',
+                      height: 'auto',
+                      textAlign: 'left',
+                    }}
+                    onClick={() => {
+                      setSelectedDate(g.date);
+                      setAllDates(false);
+                    }}
+                  >
+                    <span style={{ fontWeight: 700, fontSize: 12.5 }}>{g.date}</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                      {g.count} done · {g.cans} cans · ₹{g.cash.toLocaleString('en-IN')} · {g.empties} empties
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {visibleOrders.length === 0 ? (
+            <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
+              <Package size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
+              <div>No matching {activeFilter === 'all' ? '' : activeFilter} stops found.</div>
+            </div>
+          ) : (
+            <div className="delivery-grid">
           {visibleOrders.map((order) => {
             const isDelivered = order.status === 'delivered';
             const isFailed = order.status === 'failed';
@@ -707,7 +828,9 @@ export function DeliveryDashboard({
               </div>
             );
           })}
-        </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* TAP-TO-OPEN ORDER DETAIL SHEET */}
@@ -895,6 +1018,7 @@ export function DeliveryDashboard({
                               }}
                               disabled={updatingId === order.id}
                               onClick={() => {
+                                setRescheduleOrderId(null);
                                 setFailureReason(FAILURE_REASONS[0]);
                                 setFailPanelOrderId(order.id);
                               }}
@@ -903,6 +1027,60 @@ export function DeliveryDashboard({
                               Not Delivered
                             </button>
                           </div>
+
+                          <button
+                            type="button"
+                            className="btn btn-soft-blue btn-sm"
+                            style={{ width: '100%' }}
+                            disabled={updatingId === order.id}
+                            onClick={() => {
+                              setFailPanelOrderId(null);
+                              setRescheduleDate(getTomorrowIso());
+                              setRescheduleReason('');
+                              setRescheduleOrderId((prev) => (prev === order.id ? null : order.id));
+                            }}
+                          >
+                            <CalendarDays size={14} />
+                            {rescheduleOrderId === order.id ? 'Hide Postpone Options' : 'Postpone / Move to Next Day'}
+                          </button>
+
+                          {rescheduleOrderId === order.id && (
+                            <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                              <div style={{ fontSize: 12.5, fontWeight: 700 }}>Reschedule Delivery Date</div>
+                              <div className="modal-two-col">
+                                <input
+                                  type="date"
+                                  className="glass-input"
+                                  value={rescheduleDate}
+                                  min={new Date().toISOString().slice(0, 10)}
+                                  onChange={(e) => setRescheduleDate(e.target.value)}
+                                />
+                                <button
+                                  type="button"
+                                  className="btn btn-glass btn-sm"
+                                  onClick={() => setRescheduleDate(getTomorrowIso())}
+                                >
+                                  Tomorrow
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                className="glass-input"
+                                placeholder="Reason (optional, e.g. Customer out)"
+                                value={rescheduleReason}
+                                onChange={(e) => setRescheduleReason(e.target.value)}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={updatingId === order.id || !rescheduleDate}
+                                onClick={() => handleRescheduleOrder(order, rescheduleDate, rescheduleReason)}
+                              >
+                                <CalendarDays size={14} />
+                                {updatingId === order.id ? 'Saving...' : `Move Order to ${rescheduleDate}`}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </>
                     )
@@ -922,6 +1100,44 @@ export function DeliveryDashboard({
                           ? `Delivered · ${order.empty_cans_returned} empties returned · ₹${order.cash_collected || 0} cash`
                           : `Not Delivered (${order.failure_reason || 'Missed'})`}
                       </div>
+
+                      {isFailed && (
+                        <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>Reschedule Missed Delivery</div>
+                          <div className="modal-two-col">
+                            <input
+                              type="date"
+                              className="glass-input"
+                              value={rescheduleDate}
+                              min={new Date().toISOString().slice(0, 10)}
+                              onChange={(e) => setRescheduleDate(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              onClick={() => setRescheduleDate(getTomorrowIso())}
+                            >
+                              Tomorrow
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            className="glass-input"
+                            placeholder="Reason (optional)"
+                            value={rescheduleReason}
+                            onChange={(e) => setRescheduleReason(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={updatingId === order.id || !rescheduleDate}
+                            onClick={() => handleRescheduleOrder(order, rescheduleDate, rescheduleReason)}
+                          >
+                            <CalendarDays size={14} />
+                            {updatingId === order.id ? 'Saving...' : `Move to ${rescheduleDate}`}
+                          </button>
+                        </div>
+                      )}
 
                       {isDelivered && (
                         <div className="glass-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>

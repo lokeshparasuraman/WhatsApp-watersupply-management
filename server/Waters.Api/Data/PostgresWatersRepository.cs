@@ -579,6 +579,35 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
+    public async Task RescheduleOrderAsync(
+        long orderId,
+        string preferredDate,
+        string? preferredTime,
+        string? reason,
+        bool reopenIfFailed,
+        DateTimeOffset updatedAt)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE orders
+            SET preferred_date = @prefDate,
+                preferred_time = COALESCE(@prefTime, preferred_time),
+                status = CASE WHEN @reopen AND status = 'failed' THEN 'order_made' ELSE status END,
+                failure_reason = COALESCE(@reason, failure_reason),
+                route_sequence = NULL,
+                eta_time = NULL,
+                updated_at = @updated
+            WHERE id = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("prefDate", preferredDate);
+        cmd.Parameters.AddWithValue("prefTime", string.IsNullOrWhiteSpace(preferredTime) ? DBNull.Value : preferredTime.Trim());
+        cmd.Parameters.AddWithValue("reopen", reopenIfFailed);
+        cmd.Parameters.AddWithValue("reason", string.IsNullOrWhiteSpace(reason) ? DBNull.Value : reason.Trim());
+        cmd.Parameters.AddWithValue("updated", updatedAt);
+        cmd.Parameters.AddWithValue("id", orderId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     public async Task CancelOrderAsync(long orderId, string reason, DateTimeOffset updatedAt)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();

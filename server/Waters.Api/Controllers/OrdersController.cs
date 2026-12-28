@@ -598,4 +598,53 @@ public sealed class OrdersController : ControllerBase
             updatedAt = now.ToString("O"),
         });
     }
+
+    public sealed class RescheduleOrderRequest
+    {
+        public string? PreferredDate { get; set; }
+        public string? PreferredTime { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    [HttpPatch("{id:long}/reschedule")]
+    public async Task<IActionResult> Reschedule(long id, [FromBody] RescheduleOrderRequest? body)
+    {
+        var prefDate = (body?.PreferredDate ?? string.Empty).Trim();
+        if (!DateOnly.TryParseExact(prefDate, "yyyy-MM-dd", out _))
+            return BadRequest(new { error = "Please pick a valid delivery date (YYYY-MM-DD)." });
+
+        var order = await _repo.GetOrderByIdAsync(id);
+        if (order is null)
+            return NotFound(new { error = "Order not found." });
+
+        if (order.Status is OrderStatuses.Delivered or OrderStatuses.Cancelled)
+            return BadRequest(new { error = "Delivered or cancelled orders cannot be rescheduled." });
+
+        var now = DateTimeOffset.UtcNow;
+        var reasonText = !string.IsNullOrWhiteSpace(body?.Reason)
+            ? $"Rescheduled to {prefDate}: {body.Reason.Trim()}"
+            : $"Rescheduled to {prefDate}";
+
+        await _repo.RescheduleOrderAsync(
+            id,
+            prefDate,
+            body?.PreferredTime,
+            reasonText,
+            reopenIfFailed: true,
+            updatedAt: now);
+
+        var nextStatus = order.Status == OrderStatuses.Failed ? OrderStatuses.OrderMade : order.Status;
+        await _realtime.NotifyOrderChangedAsync("rescheduled", id, order.OrderCode, nextStatus, order.AssignedAgentId);
+
+        return Ok(new
+        {
+            id,
+            order_code = order.OrderCode,
+            preferred_date = prefDate,
+            preferred_time = string.IsNullOrWhiteSpace(body?.PreferredTime) ? order.PreferredTime : body.PreferredTime.Trim(),
+            status = nextStatus,
+            failure_reason = reasonText,
+            updatedAt = now.ToString("O"),
+        });
+    }
 }

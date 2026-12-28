@@ -24,6 +24,7 @@ public interface IWatersRepository
     Task BulkUpdateAssignmentsAsync(IEnumerable<(long OrderId, long AgentId, string Method, int? RouteSequence, string? EtaTime)> updates, DateTimeOffset updatedAt);
     Task UpdateOrderStatusAsync(long orderId, string status, DateTimeOffset updatedAt, DateTimeOffset? deliveredAt, int? emptyCansReturned, double? cashCollected, string paymentStatus, string? failureReason);
     Task UpdateOrderPaymentAsync(long orderId, string paymentStatus, string paymentMode, double cashCollected, DateTimeOffset updatedAt);
+    Task RescheduleOrderAsync(long orderId, string preferredDate, string? preferredTime, string? reason, bool reopenIfFailed, DateTimeOffset updatedAt);
     Task CancelOrderAsync(long orderId, string reason, DateTimeOffset updatedAt);
     Task<bool> DeleteOrderAsync(long orderId);
     Task<int> DeleteOrdersAsync(string scope);
