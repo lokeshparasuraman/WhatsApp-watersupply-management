@@ -23,7 +23,17 @@ const DRIVER_NAV: DriverNavItem[] = [
     eyebrow: 'Active Route',
     links: [
       { label: 'Pending Stops Today', filter: 'pending' },
+      { label: 'Start Delivery Map', filter: 'route_map' },
       { label: 'All Assigned Orders', filter: 'all' },
+    ],
+  },
+  {
+    id: 'route_map',
+    label: 'Route Map',
+    eyebrow: 'Turn-by-Turn Stops',
+    links: [
+      { label: 'Live Route Map', filter: 'route_map' },
+      { label: 'Pending Stops', filter: 'pending' },
     ],
   },
   {
@@ -33,6 +43,7 @@ const DRIVER_NAV: DriverNavItem[] = [
     links: [
       { label: 'All Assigned Deliveries', filter: 'all' },
       { label: 'Pending Stops', filter: 'pending' },
+      { label: 'Route Map', filter: 'route_map' },
       { label: 'Delivered Today', filter: 'delivered' },
     ],
   },

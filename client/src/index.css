@@ -81,7 +81,7 @@ body {
   overflow-x: clip;
 }
 
-/* Ambient Canvas — Subtle Cool Tone so White Cards Pop Clearly */
+/* Ambient Canvas â€” Subtle Cool Tone so White Cards Pop Clearly */
 body::before {
   content: '';
   position: fixed;
@@ -660,7 +660,7 @@ a:focus-visible,
   width: 100%;
 }
 
-/* Status Pills — Pleasant Pastel Tints, Zero Borders */
+/* Status Pills â€” Pleasant Pastel Tints, Zero Borders */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -2897,7 +2897,7 @@ a:focus-visible,
   color: #f5f5f7;
 }
 
-/* Smooth scaling on Tablets & Laptops (901px–1200px) */
+/* Smooth scaling on Tablets & Laptops (901pxâ€“1200px) */
 @media (max-width: 1200px) and (min-width: 901px) {
   .page-container {
     padding-left: 18px;
@@ -2977,7 +2977,7 @@ a:focus-visible,
   }
 }
 
-/* Tablet Portrait (681px–900px) — Balanced 2-Column Grids */
+/* Tablet Portrait (681pxâ€“900px) â€” Balanced 2-Column Grids */
 @media (max-width: 900px) and (min-width: 681px) {
   .kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3083,96 +3083,746 @@ textarea:focus-visible {
   }
 }
 
-
 /* =====================================================================
-   Production Polish: Tabular Numerals, Focus Rings, Scrollbars & A11y
+   Delivery Partner Interactive Route Map & Stop-by-Stop Timeline
    ===================================================================== */
-.kpi-value,
-.data-table td,
-.data-table th,
-.lp-price,
-.pill,
-.nav-badge,
-.apple-segmented-badge,
-.apple-pill-popup-count {
+.route-map-toolbar {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.route-map-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.route-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid var(--surface-border);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
-::selection {
-  background: rgba(0, 113, 227, 0.18);
-  color: inherit;
+.route-metric-chip .label {
+  color: var(--text-secondary);
 }
 
-[data-theme='dark'] ::selection {
-  background: rgba(41, 151, 255, 0.32);
+[data-theme='dark'] .route-metric-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.route-map-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.route-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.route-map-card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.route-map-canvas {
+  width: 100%;
+  height: clamp(320px, 56vh, 560px);
+  z-index: 1;
+}
+
+/* Soft dark filter for OpenStreetMap tiles in dark mode */
+[data-theme='dark'] .route-map-canvas .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(190deg) brightness(0.92) contrast(0.9);
+}
+
+.route-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--surface-border);
+}
+
+.route-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.route-legend-dot.start {
+  background: #16a34a;
+}
+
+.route-legend-dot.next {
+  background: #0071e3;
+}
+
+.route-legend-dot.pending {
+  background: #334155;
+}
+
+.route-legend-dot.done {
+  background: #22c55e;
+  opacity: 0.7;
+}
+
+.route-map-marker-wrap {
+  background: transparent;
+  border: none;
+}
+
+.route-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.35);
+}
+
+.route-map-pin.start {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  background: #16a34a;
+}
+
+.route-map-pin.next {
+  width: 32px;
+  height: 32px;
+  background: #0071e3;
+  box-shadow: 0 0 0 5px rgba(0, 113, 227, 0.25), 0 6px 16px rgba(0, 113, 227, 0.4);
+}
+
+.route-map-pin.pending {
+  width: 28px;
+  height: 28px;
+  background: #334155;
+}
+
+.route-map-pin.done {
+  width: 26px;
+  height: 26px;
+  background: #16a34a;
+  opacity: 0.85;
+}
+
+.route-timeline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.route-next-card {
+  padding: 16px;
+  border: 1.5px solid rgba(0, 113, 227, 0.35);
+}
+
+.route-stops-list {
+  padding: 14px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.route-stop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-border);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.route-stop-row:hover {
+  background: rgba(0, 113, 227, 0.05);
+  border-color: rgba(0, 113, 227, 0.25);
+}
+
+.route-stop-row.is-next {
+  background: rgba(0, 113, 227, 0.08);
+  border-color: rgba(0, 113, 227, 0.4);
+}
+
+.route-stop-row.is-done {
+  opacity: 0.68;
+}
+
+.route-stop-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
   color: #ffffff;
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent-blue);
-  outline-offset: 2px;
+.route-stop-badge.next {
+  background: #0071e3;
 }
 
-[data-theme='dark'] button:focus-visible,
-[data-theme='dark'] a:focus-visible,
-[data-theme='dark'] input:focus-visible,
-[data-theme='dark'] select:focus-visible,
-[data-theme='dark'] textarea:focus-visible {
-  outline-color: #2997ff;
+.route-stop-badge.pending {
+  background: #475569;
 }
 
-/* Subtle thin scrollbars for desktop browsers */
-@media (pointer: fine) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgba(100, 116, 139, 0.32) transparent;
+.route-stop-badge.done {
+  background: #16a34a;
+}
+
+@media (max-width: 960px) {
+  .route-map-layout {
+    grid-template-columns: 1fr;
   }
 
-  *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  *::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    background: rgba(100, 116, 139, 0.28);
-    border-radius: 999px;
-    border: 2px solid transparent;
-    background-clip: content-box;
-  }
-
-  *::-webkit-scrollbar-thumb:hover {
-    background: rgba(100, 116, 139, 0.48);
-    border: 2px solid transparent;
-    background-clip: content-box;
+  .route-stops-list {
+    max-height: none;
   }
 }
 
-/* Smooth transition polish for interactive cards */
-.glass-card {
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.22s ease;
-}
-
-/* Respect user reduced-motion preference */
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+@media (max-width: 600px) {
+  .route-map-canvas {
+    height: 300px;
   }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .route-map-actions {
+    width: 100%;
+  }
+
+  .route-map-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+
+
+/* =====================================================================
+   Delivery Partner Interactive Route Map & Stop-by-Stop Timeline
+   ===================================================================== */
+.route-map-toolbar {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.route-map-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.route-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid var(--surface-border);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-metric-chip .label {
+  color: var(--text-secondary);
+}
+
+[data-theme='dark'] .route-metric-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.route-map-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.route-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.route-map-card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.route-map-canvas {
+  width: 100%;
+  height: clamp(320px, 56vh, 560px);
+  z-index: 1;
+}
+
+/* Soft dark filter for OpenStreetMap tiles in dark mode */
+[data-theme='dark'] .route-map-canvas .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(190deg) brightness(0.92) contrast(0.9);
+}
+
+.route-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--surface-border);
+}
+
+.route-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.route-legend-dot.start {
+  background: #16a34a;
+}
+
+.route-legend-dot.next {
+  background: #0071e3;
+}
+
+.route-legend-dot.pending {
+  background: #334155;
+}
+
+.route-legend-dot.done {
+  background: #22c55e;
+  opacity: 0.7;
+}
+
+.route-map-marker-wrap {
+  background: transparent;
+  border: none;
+}
+
+.route-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.35);
+}
+
+.route-map-pin.start {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  background: #16a34a;
+}
+
+.route-map-pin.next {
+  width: 32px;
+  height: 32px;
+  background: #0071e3;
+  box-shadow: 0 0 0 5px rgba(0, 113, 227, 0.25), 0 6px 16px rgba(0, 113, 227, 0.4);
+}
+
+.route-map-pin.pending {
+  width: 28px;
+  height: 28px;
+  background: #334155;
+}
+
+.route-map-pin.done {
+  width: 26px;
+  height: 26px;
+  background: #16a34a;
+  opacity: 0.85;
+}
+
+.route-timeline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.route-next-card {
+  padding: 16px;
+  border: 1.5px solid rgba(0, 113, 227, 0.35);
+}
+
+.route-stops-list {
+  padding: 14px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.route-stop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-border);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.route-stop-row:hover {
+  background: rgba(0, 113, 227, 0.05);
+  border-color: rgba(0, 113, 227, 0.25);
+}
+
+.route-stop-row.is-next {
+  background: rgba(0, 113, 227, 0.08);
+  border-color: rgba(0, 113, 227, 0.4);
+}
+
+.route-stop-row.is-done {
+  opacity: 0.68;
+}
+
+.route-stop-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.route-stop-badge.next {
+  background: #0071e3;
+}
+
+.route-stop-badge.pending {
+  background: #475569;
+}
+
+.route-stop-badge.done {
+  background: #16a34a;
+}
+
+@media (max-width: 960px) {
+  .route-map-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .route-stops-list {
+    max-height: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .route-map-canvas {
+    height: 300px;
+  }
+
+  .route-map-actions {
+    width: 100%;
+  }
+
+  .route-map-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+
+
+/* =====================================================================
+   Delivery Partner Interactive Route Map & Stop-by-Stop Timeline
+   ===================================================================== */
+.route-map-toolbar {
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.route-map-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.route-metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid var(--surface-border);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-metric-chip .label {
+  color: var(--text-secondary);
+}
+
+[data-theme='dark'] .route-metric-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.route-map-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.route-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.route-map-card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.route-map-canvas {
+  width: 100%;
+  height: clamp(320px, 56vh, 560px);
+  z-index: 1;
+}
+
+/* Soft dark filter for OpenStreetMap tiles in dark mode */
+[data-theme='dark'] .route-map-canvas .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(190deg) brightness(0.92) contrast(0.9);
+}
+
+.route-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--surface-border);
+}
+
+.route-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.route-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.route-legend-dot.start {
+  background: #16a34a;
+}
+
+.route-legend-dot.next {
+  background: #0071e3;
+}
+
+.route-legend-dot.pending {
+  background: #334155;
+}
+
+.route-legend-dot.done {
+  background: #22c55e;
+  opacity: 0.7;
+}
+
+.route-map-marker-wrap {
+  background: transparent;
+  border: none;
+}
+
+.route-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.35);
+}
+
+.route-map-pin.start {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  background: #16a34a;
+}
+
+.route-map-pin.next {
+  width: 32px;
+  height: 32px;
+  background: #0071e3;
+  box-shadow: 0 0 0 5px rgba(0, 113, 227, 0.25), 0 6px 16px rgba(0, 113, 227, 0.4);
+}
+
+.route-map-pin.pending {
+  width: 28px;
+  height: 28px;
+  background: #334155;
+}
+
+.route-map-pin.done {
+  width: 26px;
+  height: 26px;
+  background: #16a34a;
+  opacity: 0.85;
+}
+
+.route-timeline-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.route-next-card {
+  padding: 16px;
+  border: 1.5px solid rgba(0, 113, 227, 0.35);
+}
+
+.route-stops-list {
+  padding: 14px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.route-stop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-border);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.route-stop-row:hover {
+  background: rgba(0, 113, 227, 0.05);
+  border-color: rgba(0, 113, 227, 0.25);
+}
+
+.route-stop-row.is-next {
+  background: rgba(0, 113, 227, 0.08);
+  border-color: rgba(0, 113, 227, 0.4);
+}
+
+.route-stop-row.is-done {
+  opacity: 0.68;
+}
+
+.route-stop-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.route-stop-badge.next {
+  background: #0071e3;
+}
+
+.route-stop-badge.pending {
+  background: #475569;
+}
+
+.route-stop-badge.done {
+  background: #16a34a;
+}
+
+@media (max-width: 960px) {
+  .route-map-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .route-stops-list {
+    max-height: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .route-map-canvas {
+    height: 300px;
+  }
+
+  .route-map-actions {
+    width: 100%;
+  }
+
+  .route-map-actions .btn {
+    flex: 1 1 auto;
   }
 }

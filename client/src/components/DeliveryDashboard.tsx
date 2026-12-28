@@ -24,9 +24,10 @@ import { STATUS_LABELS, type DeliveryAgent, type Order, type OrderStatus } from 
 import { SlidingPillTabs } from './SlidingPillTabs';
 import { ManagePartnersPanel } from './ManagePartnersPanel';
 import { AppleSelect } from './AppleSelect';
+import { RouteMapView } from './RouteMapView';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-export type DeliveryFilterTab = 'pending' | 'all' | 'delivered';
+export type DeliveryFilterTab = 'pending' | 'route_map' | 'all' | 'delivered';
 
 interface DeliveryDashboardProps {
   lockedAgent?: DeliveryAgent;
@@ -442,33 +443,39 @@ export function DeliveryDashboard({
           </div>
         </div>
 
-        {(shiftStats.awaitingPickup > 0 || multiStopRouteUrl) && (
-          <div className="delivery-quick-actions">
-            {shiftStats.awaitingPickup > 0 && (
-              <button
-                type="button"
-                className="btn btn-indigo btn-sm"
-                disabled={batchBusy}
-                onClick={handleStartShiftBatch}
-              >
-                <Package size={14} />
-                {batchBusy ? 'Updating...' : `Mark All Picked (${shiftStats.awaitingPickup})`}
-              </button>
-            )}
-            {multiStopRouteUrl && (
-              <a
-                href={multiStopRouteUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-primary btn-sm"
-                style={{ textDecoration: 'none' }}
-              >
-                <Route size={14} />
-                Open Full Route
-              </a>
-            )}
-          </div>
-        )}
+        <div className="delivery-quick-actions">
+          <button
+            type="button"
+            className="btn btn-mint btn-sm"
+            onClick={() => setActiveFilter('route_map')}
+          >
+            <MapPin size={14} />
+            Start Delivery Map
+          </button>
+          {shiftStats.awaitingPickup > 0 && (
+            <button
+              type="button"
+              className="btn btn-indigo btn-sm"
+              disabled={batchBusy}
+              onClick={handleStartShiftBatch}
+            >
+              <Package size={14} />
+              {batchBusy ? 'Updating...' : `Mark All Picked (${shiftStats.awaitingPickup})`}
+            </button>
+          )}
+          {multiStopRouteUrl && (
+            <a
+              href={multiStopRouteUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-primary btn-sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <Route size={14} />
+              Open Full Route
+            </a>
+          )}
+        </div>
       </div>
 
       {/* Filter Tabs + Search */}
@@ -479,24 +486,36 @@ export function DeliveryDashboard({
           onChange={setActiveFilter}
           items={[
             { id: 'pending', label: 'Pending', badge: shiftStats.pending },
+            { id: 'route_map', label: 'Route Map' },
             { id: 'all', label: 'All Stops' },
             { id: 'delivered', label: 'Delivered', badge: shiftStats.delivered },
           ]}
         />
 
-        <div className="toolbar-search delivery-search-box">
-          <Search size={15} className="toolbar-search-icon" />
-          <input
-            className="glass-input"
-            style={{ width: '100%' }}
-            placeholder="Search stop, customer, area..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </div>
+        {activeFilter !== 'route_map' && (
+          <div className="toolbar-search delivery-search-box">
+            <Search size={15} className="toolbar-search-icon" />
+            <input
+              className="glass-input"
+              style={{ width: '100%' }}
+              placeholder="Search stop, customer, area..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
-      {loading ? (
+      {activeFilter === 'route_map' ? (
+        <RouteMapView
+          orders={orders}
+          onSelectOrder={(order) => {
+            setFailPanelOrderId(null);
+            setActiveOrderModal(order);
+          }}
+          onNotify={onNotify}
+        />
+      ) : loading ? (
         <div className="glass-panel" style={{ padding: 48, textAlign: 'center', color: 'var(--text-secondary)' }}>
           Loading assigned deliveries...
         </div>

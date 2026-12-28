@@ -6,8 +6,12 @@ const originalError = logger.error.bind(logger);
 logger.error = (msg, options) => {
   if (
     typeof msg === 'string' &&
-    (msg.includes('ws proxy error') || msg.includes('ws proxy socket error')) &&
-    (msg.includes('ECONNRESET') || msg.includes('EPIPE') || msg.includes('ECONNABORTED') || msg.includes('ECANCELED'))
+    (msg.includes('ws proxy error') || msg.includes('ws proxy socket error') || msg.includes('http proxy error')) &&
+    (msg.includes('ECONNRESET') ||
+      msg.includes('EPIPE') ||
+      msg.includes('ECONNABORTED') ||
+      msg.includes('ECANCELED') ||
+      msg.includes('ECONNREFUSED'))
   ) {
     return;
   }
