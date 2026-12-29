@@ -73,7 +73,7 @@ public sealed partial class ChatbotService
     }
 
     public static string MainMenuText() =>
-        "Welcome to WATERS\n\n" +
+        "Welcome to SREE SHAKTHI Packaged Drinking Water\n\n" +
         "Reply with an option number:\n" +
         "1. Home Order (Household Water Cans)\n" +
         "2. Commercial Order (Office / Shop / Bulk)\n" +

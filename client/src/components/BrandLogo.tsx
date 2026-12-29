@@ -1,5 +1,3 @@
-import { Droplets } from 'lucide-react';
-
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
   showSubtitle?: boolean;
@@ -7,14 +5,37 @@ interface BrandLogoProps {
 }
 
 /**
- * Reusable generic brand mark + wordmark lockup for the Waters platform.
- * Works cleanly on both light and dark surfaces.
+ * Displays the authentic Sree Shakthi Packaged Drinking Water shield logo (transparent PNG)
+ * paired with a clean typographic wordmark lockup in light and dark modes.
  */
 export function BrandLogo({ size = 'sm', showSubtitle = false, align = 'left' }: BrandLogoProps) {
-  const iconBox = size === 'lg' ? 52 : size === 'md' ? 38 : 28;
-  const iconSize = size === 'lg' ? 26 : size === 'md' ? 19 : 15;
-  const titleSize = size === 'lg' ? 22 : size === 'md' ? 16 : 14.5;
-  const subSize = size === 'lg' ? 9 : size === 'md' ? 7.8 : 6.8;
+  const height = size === 'lg' ? 86 : size === 'md' ? 46 : 38;
+
+  // In compact navbar headers, let the crisp transparent shield shine on its own without redundant plain text
+  if (size === 'sm' && !showSubtitle) {
+    return (
+      <span
+        className="ss-brand-lockup ss-brand-sm"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          lineHeight: 1,
+          userSelect: 'none',
+        }}
+      >
+        <img
+          src="/brand/sree-shakthi-shield.png"
+          alt="Sree Shakthi Packaged Drinking Water"
+          style={{
+            height,
+            width: 'auto',
+            display: 'block',
+            filter: 'drop-shadow(0 2px 6px rgba(0, 113, 227, 0.28))',
+          }}
+        />
+      </span>
+    );
+  }
 
   return (
     <span
@@ -23,64 +44,58 @@ export function BrandLogo({ size = 'sm', showSubtitle = false, align = 'left' }:
         display: 'inline-flex',
         flexDirection: align === 'center' ? 'column' : 'row',
         alignItems: 'center',
-        gap: size === 'lg' ? 10 : 8,
+        gap: size === 'lg' ? 10 : 12,
         textAlign: align === 'center' ? 'center' : 'left',
         lineHeight: 1,
         userSelect: 'none',
       }}
     >
-      <span
+      <img
+        src="/brand/sree-shakthi-shield.png"
+        alt="Sree Shakthi Packaged Drinking Water"
         style={{
-          width: iconBox,
-          height: iconBox,
-          borderRadius: size === 'lg' ? 15 : 8,
-          background: 'linear-gradient(135deg, #0071e3 0%, #38bdf8 100%)',
-          color: '#ffffff',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+          height,
+          width: 'auto',
+          display: 'block',
           flexShrink: 0,
-          boxShadow: '0 4px 12px rgba(0, 113, 227, 0.25)',
+          filter: 'drop-shadow(0 6px 14px rgba(0, 113, 227, 0.26))',
         }}
-      >
-        <Droplets size={iconSize} strokeWidth={2.1} />
-      </span>
-
-      <span
-        style={{
-          display: 'inline-flex',
-          flexDirection: 'column',
-          alignItems: align === 'center' ? 'center' : 'flex-start',
-          gap: 3,
-        }}
-      >
+      />
+      {showSubtitle && (
         <span
-          className="ss-brand-wordmark"
           style={{
-            fontSize: titleSize,
-            fontWeight: 700,
-            letterSpacing: '-0.02em',
-            whiteSpace: 'nowrap',
-            lineHeight: 1.05,
+            display: 'inline-flex',
+            flexDirection: 'column',
+            alignItems: align === 'center' ? 'center' : 'flex-start',
+            gap: 4,
           }}
         >
-          Waters
-        </span>
-        {showSubtitle && (
+          <span
+            className="ss-brand-wordmark"
+            style={{
+              fontSize: size === 'lg' ? 18 : 15,
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Sree <span className="ss-brand-accent">Shakthi</span>
+          </span>
           <span
             className="ss-brand-sub"
             style={{
-              fontSize: subSize,
+              fontSize: size === 'lg' ? 9 : 7.8,
               fontWeight: 600,
-              letterSpacing: '0.14em',
+              letterSpacing: '0.15em',
               textTransform: 'uppercase',
               whiteSpace: 'nowrap',
             }}
           >
             Packaged Drinking Water
           </span>
-        )}
-      </span>
+        </span>
+      )}
     </span>
   );
 }

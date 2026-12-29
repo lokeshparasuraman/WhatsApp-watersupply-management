@@ -10,7 +10,3 @@ obj/
 *.db-wal
 *.db-shm
 *.user
-
-# Local client branding assets (keep out of git repo)
-client/public/brand/
-client/public/products/ss-*.jpg

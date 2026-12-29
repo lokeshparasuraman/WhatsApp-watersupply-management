@@ -91,10 +91,12 @@ public static partial class GeoHelper
             : (input ?? string.Empty).Trim();
     }
 
-    public static string ToBhashSmsPhone(string phone)
+    public static string ToWhatsAppPhone(string phone)
     {
         var digits = NonDigitsRegex().Replace(phone ?? string.Empty, string.Empty);
-        return digits.Length > 10 ? digits[^10..] : digits;
+        if (digits.Length == 10) return $"91{digits}";
+        if (digits.Length > 12) return $"91{digits[^10..]}";
+        return digits;
     }
 
     public static string ExtractDigits(string input) =>

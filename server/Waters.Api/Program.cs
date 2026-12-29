@@ -78,7 +78,7 @@ builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
 builder.Services.AddHostedService<BackgroundTaskWorker>();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<IWatersRepository, PostgresWatersRepository>();
-builder.Services.AddHttpClient("BhashSms", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient("WhatsAppGateway", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSignalR(options =>
 {
     options.KeepAliveInterval = TimeSpan.FromSeconds(10);

@@ -10,9 +10,11 @@ import {
   Clock,
   Droplets,
   MapPin,
+  MessageCircle,
   Minus,
   Moon,
   PackageCheck,
+  Phone,
   Plus,
   Search,
   ShieldCheck,
@@ -53,7 +55,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '20l-jar',
     canSize: '20L Can',
-    image: '/products/20l.jpg',
+    image: '/products/ss-20l.jpg',
     title: '20 L Packaged Drinking Water',
     packMeta: '20 Litre',
     subtitle: 'Sanitized label-free dispenser jar with tamper-evident royal-blue neck seal.',
@@ -70,7 +72,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '2l-case',
     canSize: '2L Case (9)',
-    image: '/products/2l.jpg',
+    image: '/products/ss-2l.jpg',
     title: '2 L Packaged Drinking Water',
     packMeta: 'Case of 9 Bottles',
     subtitle: 'Nine unbranded 2-litre bottles with arched neck carry ring for easy handling.',
@@ -87,7 +89,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '1l-case',
     canSize: '1L Case (12)',
-    image: '/products/1l.jpg',
+    image: '/products/ss-1l.jpg',
     title: '1 L Packaged Drinking Water',
     packMeta: 'Case of 12 Bottles',
     subtitle: 'Twelve crystal-clear unbranded 1-litre bottles sealed for tables and boardrooms.',
@@ -104,7 +106,7 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '500ml-case',
     canSize: '500ml Case (24)',
-    image: '/products/500ml.jpg',
+    image: '/products/ss-500ml.jpg',
     title: '500 ml Packaged Drinking Water',
     packMeta: 'Case of 24 Bottles',
     subtitle: 'Twenty-four compact sealed bottles for meetings, hospitality, and events.',
@@ -121,10 +123,10 @@ const DEFAULT_PRODUCTS: StoreProduct[] = [
   {
     id: '300ml-case',
     canSize: '300ml Case (24)',
-    image: '/products/500ml.jpg',
+    image: '/products/ss-300ml.jpg',
     title: '300 ml Packaged Drinking Water',
     packMeta: 'Case of 24 Mini Bottles',
-    subtitle: 'Compact 300 ml bottles ideal for functions, travel, and conferences.',
+    subtitle: 'Compact 300 ml Sree Shakthi bottles ideal for functions, travel, and conferences.',
     topTag: 'Mini Pack',
     volumeBadge: '300 ml',
     unitCount: '24',
@@ -177,6 +179,8 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
   });
 
   const [filter, setFilter] = useState<FilterCategory>('all');
+  const [spotlightId, setSpotlightId] = useState<string>('');
+  const [factsOpen, setFactsOpen] = useState(false);
   const [bag, setBag] = useState<Record<string, number>>({ '20l-jar': 2 });
   const [bagOpen, setBagOpen] = useState(false);
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
@@ -340,10 +344,10 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               return {
                 id: p.id,
                 canSize: p.canSize,
-                image: imgFromApi || existing?.image || '/products/20l.jpg',
+                image: imgFromApi || existing?.image || '/products/ss-20l.jpg',
                 title: p.title || existing?.title || p.canSize,
                 packMeta: existing?.packMeta || p.packBadge,
-                subtitle: existing?.subtitle || `Pure packaged drinking water (${p.packBadge}).`,
+                subtitle: existing?.subtitle || `Pure Sree Shakthi packaged drinking water (${p.packBadge}).`,
                 topTag: existing?.topTag || (p.isReturnable ? 'Returnable Jar' : 'Sealed Pack'),
                 volumeBadge: p.volumeBadge || existing?.volumeBadge || p.canSize,
                 unitCount: existing?.unitCount || '1',
@@ -764,7 +768,7 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
           </h1>
 
           <p className="lp-hero-subtitle">
-            Clean, mineral-balanced drinking water in 20 L jars and 2 L, 1 L, 500 ml &amp; 300 ml bottles. Same-day doorstep delivery.
+            Clean, mineral-balanced Sree Shakthi drinking water in 20 L jars and 2 L, 1 L, 500 ml &amp; 300 ml bottles. Same-day doorstep delivery.
           </p>
 
           <div className="lp-hero-ctas">
@@ -785,29 +789,179 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
               <ChevronRight size={17} />
             </button>
           </div>
+
+          <div className="lp-hero-trust-row">
+            <span>RO + UV Purified</span>
+            <i aria-hidden="true">·</i>
+            <span>Same-Day Delivery</span>
+            <i aria-hidden="true">·</i>
+            <span>Dharmapuri</span>
+            <i aria-hidden="true">·</i>
+            <a href="tel:04342263633">04342 - 263633</a>
+          </div>
         </div>
       </section>
 
-      {/* Product Lineup Section (Reference Card Layout Without Any Product Brandings) */}
+      {/* Product Lineup Section — Editorial Spotlight + Full Grid */}
       <section id="lineup" className="lp-section">
         <div className="lp-container">
-          <div className="lp-section-head">
-            <div>
-              <h2 className="lp-section-title">Products</h2>
-              <p className="lp-section-sub">
-                Choose jar or bottle size for home, office, or events.
-              </p>
-            </div>
-            <button type="button" className="btn btn-glass" onClick={() => setZoneModalOpen(true)}>
-              <MapPin size={14} color="var(--accent-blue)" />
-              <span>
-                {selectedZone.area ? `${selectedZone.area} (${selectedZone.pincode})` : 'Set Location'}
-              </span>
-            </button>
+          <div className="lp-spotlight-heading">
+            <h2 className="lp-section-title">Products</h2>
           </div>
 
+          {(() => {
+            const spotlightProduct =
+              products.find((p) => p.id === spotlightId) ?? products[0] ?? null;
+            if (!spotlightProduct) return null;
+            const spotQty = bag[spotlightProduct.id] || 0;
+            return (
+              <div className="lp-editorial-spotlight">
+                <div className="lp-editorial-media">
+                  <img
+                    src={spotlightProduct.image}
+                    alt={spotlightProduct.title}
+                    className="lp-editorial-img"
+                  />
+                </div>
+
+                <div className="lp-editorial-info">
+                  <h3 className="lp-editorial-brand">Sree Shakthi</h3>
+                  <p className="lp-editorial-desc">
+                    Sree Shakthi packaged drinking water ensures purity and safety in every drop.
+                    Processed with multi-stage RO + UV purification and balanced minerals for crisp,
+                    refreshing hydration at home, offices, and events.
+                  </p>
+
+                  <div className="lp-editorial-sizes-block">
+                    <div className="lp-editorial-sizes-label">Available in following sizes:</div>
+                    <div className="lp-editorial-size-pills" role="tablist" aria-label="Select product size">
+                      {products.map((p) => {
+                        const isActive = p.id === spotlightProduct.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            className={`lp-size-pill ${isActive ? 'active' : ''}`}
+                            onClick={() => setSpotlightId(p.id)}
+                          >
+                            {p.volumeBadge}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="lp-editorial-price-row">
+                    <div>
+                      <div className="lp-editorial-price">₹{spotlightProduct.price}/-</div>
+                      <div className="lp-editorial-unit">
+                        {spotlightProduct.title} · {spotlightProduct.packMeta}
+                      </div>
+                    </div>
+                    <span className={`lp-stock-pill ${spotlightProduct.inStock ? 'in' : 'out'}`}>
+                      {spotlightProduct.inStock ? 'In Stock' : 'Out of Stock'}
+                    </span>
+                  </div>
+
+                  <div className="lp-editorial-actions">
+                    {spotQty > 0 ? (
+                      <div className="lp-qty-stepper" style={{ height: 44 }}>
+                        <button
+                          type="button"
+                          onClick={() => updateBagQty(spotlightProduct.id, -1)}
+                          aria-label="Decrease quantity"
+                        >
+                          <Minus size={15} />
+                        </button>
+                        <span>{spotQty}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateBagQty(spotlightProduct.id, 1)}
+                          aria-label="Increase quantity"
+                        >
+                          <Plus size={15} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="lp-cta-primary"
+                        disabled={!spotlightProduct.inStock}
+                        onClick={() => updateBagQty(spotlightProduct.id, 1)}
+                      >
+                        <Plus size={16} />
+                        <span>Add to Order</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="lp-cta-secondary"
+                      onClick={() => {
+                        if (spotQty === 0) updateBagQty(spotlightProduct.id, 1);
+                        setBagOpen(true);
+                      }}
+                    >
+                      <span>Order Now</span>
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+
+                  {/* Expandable Water Quality & Nutritional Facts Accordion */}
+                  <div className="lp-facts-accordion">
+                    <button
+                      type="button"
+                      className="lp-facts-trigger"
+                      aria-expanded={factsOpen}
+                      onClick={() => setFactsOpen((v) => !v)}
+                    >
+                      <span>Show Water Quality &amp; Mineral Facts</span>
+                      <ChevronRight
+                        size={18}
+                        style={{
+                          transform: factsOpen ? 'rotate(90deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.22s ease',
+                        }}
+                      />
+                    </button>
+                    {factsOpen && (
+                      <div className="lp-facts-panel">
+                        <div className="lp-fact-row">
+                          <span>pH Level</span>
+                          <strong>7.2 – 7.6</strong>
+                        </div>
+                        <div className="lp-fact-row">
+                          <span>TDS (Total Dissolved Solids)</span>
+                          <strong>65 – 95 mg/L</strong>
+                        </div>
+                        <div className="lp-fact-row">
+                          <span>Purification</span>
+                          <strong>RO + UV + Ozonized</strong>
+                        </div>
+                        <div className="lp-fact-row">
+                          <span>Calories / Sugar / Sodium</span>
+                          <strong>0 kcal · 0 g · 0 mg</strong>
+                        </div>
+                        <div className="lp-fact-row">
+                          <span>Packaging</span>
+                          <strong>Food-Grade Sealed PET &amp; PC Jars</strong>
+                        </div>
+                        <div className="lp-fact-row">
+                          <span>Customer Care</span>
+                          <strong>04342 - 263633 · WA 94437 32200</strong>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Filter control (sliding pill on desktop, dropdown picker on mobile) */}
-          <div className="lp-filter-shell">
+          <div className="lp-filter-shell" style={{ marginTop: 42 }}>
             <div className="lp-filter-control-group">
               <span className="lp-filter-label">Filter by</span>
               <SlidingPillTabs<FilterCategory>
@@ -1347,89 +1501,116 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
         </div>
       </section>
 
-      {/* Minimal directory footer */}
-      <footer className="lp-footer">
+      {/* Executive dark directory footer */}
+      <footer className="lp-footer-dark">
         <div className="lp-container">
-          <div style={{ marginBottom: 14 }}>
+          <div className="lp-fd-top">
             <BrandLogo size="md" showSubtitle />
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
-              Sizes: 300 ml · 500 ml · 1 L · 2 L · 20 L
-            </div>
-          </div>
-          <p className="lp-footer-note">
-            Pure, hygienically packaged drinking water supplied in sanitized 20 L jars and sealed cases with same-day delivery.
-          </p>
-
-          <div className="lp-footer-cols">
-            <div>
-              <div className="lp-footer-heading">Shop & Lineup</div>
-              <div className="lp-footer-links">
-                <button
-                  type="button"
-                  className="lp-footer-link"
-                  onClick={() => {
-                    setFilter('returnable');
-                    scrollToSection('lineup');
-                  }}
-                >
-                  20 L Returnable Jars
-                </button>
-                <button
-                  type="button"
-                  className="lp-footer-link"
-                  onClick={() => {
-                    setFilter('cases');
-                    scrollToSection('lineup');
-                  }}
-                >
-                  2 L, 1 L, 500 ml &amp; 300 ml Cases
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="lp-footer-heading">Quality & Plans</div>
-              <div className="lp-footer-links">
-                <button type="button" className="lp-footer-link" onClick={() => scrollToSection('purification')}>
-                  Water Quality
-                </button>
-                <button type="button" className="lp-footer-link" onClick={() => scrollToSection('subscriptions')}>
-                  Auto-Refill Subscriptions
-                </button>
-                <button type="button" className="lp-footer-link" onClick={() => setZoneModalOpen(true)}>
-                  Serviceable Areas
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="lp-footer-heading">For Business</div>
-              <div className="lp-footer-links">
-                <button type="button" className="lp-footer-link" onClick={() => scrollToSection('enterprise')}>
-                  Corporate & IT Campuses
-                </button>
-                <button type="button" className="lp-footer-link" onClick={() => scrollToSection('enterprise')}>
-                  Hotels, Clinics & Events
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div className="lp-footer-heading">Customer & Portals</div>
-              <div className="lp-footer-links">
-                <button type="button" className="lp-footer-link" onClick={() => scrollToSection('track')}>
-                  Track Live Order
-                </button>
-                <button type="button" className="lp-footer-link" onClick={() => onNavigateRoute('/delivery')}>
-                  Delivery Partner Portal
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              className="lp-fd-region-pill"
+              onClick={() => setZoneModalOpen(true)}
+            >
+              <MapPin size={15} />
+              <span>{selectedZone.area ? `${selectedZone.area} | India` : 'Dharmapuri | India'}</span>
+            </button>
           </div>
 
-          <div className="lp-footer-bottom">
-            <span>Copyright © {new Date().getFullYear()} Waters Pure Hydration Platform. All rights reserved.</span>
-            <span>Zero-Brand Pure Packaging · Real-Time Dispatch</span>
+          <hr className="lp-fd-divider" />
+
+          <div className="lp-fd-mid">
+            <div className="lp-fd-cols">
+              <div>
+                <div className="lp-fd-heading">Products</div>
+                <div className="lp-fd-links">
+                  {products.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="lp-fd-link"
+                      onClick={() => {
+                        setSpotlightId(p.id);
+                        scrollToSection('lineup');
+                      }}
+                    >
+                      {p.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="lp-fd-heading">Need Help?</div>
+                <div className="lp-fd-links">
+                  <button type="button" className="lp-fd-link" onClick={() => scrollToSection('track')}>
+                    Track Live Order
+                  </button>
+                  <button type="button" className="lp-fd-link" onClick={() => scrollToSection('subscriptions')}>
+                    Auto-Refill Plans
+                  </button>
+                  <button type="button" className="lp-fd-link" onClick={() => scrollToSection('enterprise')}>
+                    Commercial &amp; Bulk Orders
+                  </button>
+                  <button type="button" className="lp-fd-link" onClick={() => onNavigateRoute('/delivery')}>
+                    Delivery Partner Portal
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="lp-fd-heading">Contact</div>
+                <div className="lp-fd-links">
+                  <a className="lp-fd-link" href="tel:04342263633">
+                    04342 - 263633
+                  </a>
+                  <a
+                    className="lp-fd-link"
+                    href="https://wa.me/919443732200"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    WhatsApp: +91 94437 32200
+                  </a>
+                  <button type="button" className="lp-fd-link" onClick={() => setZoneModalOpen(true)}>
+                    Dharmapuri, Tamil Nadu
+                  </button>
+                  <button type="button" className="lp-fd-link" onClick={() => scrollToSection('purification')}>
+                    Water Quality Standards
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lp-fd-social-row" aria-label="Quick contact links">
+              <a href="tel:04342263633" className="lp-fd-social-btn" aria-label="Call Sree Shakthi" title="Call 04342 - 263633">
+                <Phone size={15} />
+              </a>
+              <a
+                href="https://wa.me/919443732200"
+                target="_blank"
+                rel="noreferrer"
+                className="lp-fd-social-btn"
+                aria-label="WhatsApp Sree Shakthi"
+                title="WhatsApp +91 94437 32200"
+              >
+                <MessageCircle size={15} />
+              </a>
+              <button
+                type="button"
+                className="lp-fd-social-btn"
+                aria-label="Select delivery area"
+                title="Service Areas"
+                onClick={() => setZoneModalOpen(true)}
+              >
+                <MapPin size={15} />
+              </button>
+            </div>
+          </div>
+
+          <hr className="lp-fd-divider" />
+
+          <div className="lp-fd-bottom">
+            <span>© {new Date().getFullYear()} Sree Shakthi Packaged Drinking Water. All rights reserved.</span>
           </div>
         </div>
       </footer>

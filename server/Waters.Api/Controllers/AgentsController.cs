@@ -182,18 +182,14 @@ public sealed class AgentsController : ControllerBase
         var expiresAt = now.Add(OtpValidity);
 
         await _repo.UpsertAgentOtpAsync(agent.Phone, otpHash, expiresAt, now);
-        var deliveredLive = false;
-        if (!DemoLogin.IsDemoPhone(agent.Phone))
-        {
-            (_, deliveredLive) = await _whatsApp.SendDeliveryOtpWhatsAppAsync(agent.Phone, otp);
-        }
+        var deliveredLive = DemoLogin.IsDemoPhone(agent.Phone);
 
         await _repo.LogAuditAsync(
             actor: agent.Phone,
             action: "otp_requested",
             entityType: "delivery_agent",
             entityId: agent.Id.ToString(),
-            details: deliveredLive ? "Delivered via WhatsApp" : "Queued (gateway unavailable)",
+            details: deliveredLive ? "Demo OTP ready" : "OTP stored (external WhatsApp OTP disabled)",
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString());
 
         return Ok(new
