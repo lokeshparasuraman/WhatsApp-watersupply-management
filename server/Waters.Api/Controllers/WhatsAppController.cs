@@ -97,11 +97,18 @@ public sealed class WhatsAppController : ControllerBase
                 k.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(k, "Authorization", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(k, "Content-Type", StringComparison.OrdinalIgnoreCase)));
+            var sig = Request.Headers["X-Wamithra-Signature"].ToString().Trim();
+            var clean = sig.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase) ? sig[7..].Trim() : sig;
+            var isHex = clean.Length > 0 && clean.All(Uri.IsHexDigit);
             _logger.LogWarning(
-                "Rejected unauthorized WhatsApp webhook request from {Ip} (method={Method}, bytes={Bytes}, headers=[{Headers}])",
+                "Rejected unauthorized WhatsApp webhook request from {Ip} (method={Method}, bytes={Bytes}, event={Evt}, sigLen={SigLen}, hasSha256={HasPrefix}, isHex={IsHex}, headers=[{Headers}])",
                 HttpContext.Connection.RemoteIpAddress,
                 Request.Method,
                 rawBody?.Length ?? 0,
+                Request.Headers["X-Wamithra-Event"].ToString(),
+                sig.Length,
+                sig.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase),
+                isHex,
                 headerNames);
             return Unauthorized(new { error = "Invalid webhook secret or signature." });
         }
