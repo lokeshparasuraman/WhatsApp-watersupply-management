@@ -162,7 +162,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
           <div style={{ minWidth: 0 }}>
             <h2 style={{ fontSize: 16.5, fontWeight: 700, lineHeight: 1.25 }}>Delivery Partners ({partners.length})</h2>
             <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Add partners with optional initial password (WhatsApp OTP always works too).
+              Add partners with their password for Delivery Portal sign-in.
             </p>
           </div>
         </div>
@@ -255,7 +255,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
                   <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 500 }}>
-                    {p.has_password ? 'OTP + Password' : 'OTP Only'}
+                    {p.has_password ? 'Password Set' : 'No Password'}
                   </span>
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
@@ -354,7 +354,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
               <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '4px 10px', alignItems: 'center' }}>
                 <span style={{ fontWeight: 500, color: 'var(--text-primary)' }}>{p.vehicle_info}</span>
                 <span>·</span>
-                <span>{p.has_password ? 'OTP + Password' : 'OTP Only'}</span>
+                <span>{p.has_password ? 'Password Set' : 'No Password'}</span>
                 <span>·</span>
                 <span>
                   <strong style={{ color: 'var(--text-primary)' }}>{p.pending_active}</strong> pending · {p.total_delivered} done

@@ -140,7 +140,6 @@ function OwnerApp({
 }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('owner');
   const [subTab, setSubTab] = useState<string | undefined>(undefined);
-  const [navNonce, setNavNonce] = useState(0);
   const [openAlerts, setOpenAlerts] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -187,7 +186,6 @@ function OwnerApp({
       }
       setActiveTab(opts.tab);
       setSubTab(opts.subTab);
-      setNavNonce((n) => n + 1);
     },
     [onNavigateRoute]
   );
@@ -203,7 +201,7 @@ function OwnerApp({
       />
 
       <main className="page-container">
-        <div key={`${activeTab}-${navNonce}`} className="apple-view-fade">
+        <div key={activeTab} className="apple-view-fade">
           {activeTab === 'owner' && (
             <OwnerDashboard
               initialSubTab={subTab}

@@ -150,8 +150,8 @@ export function DeliveryDashboard({
     setAgents(res.data);
   }, [selectedDate]);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
+  const loadOrders = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const targetId = lockedAgent ? lockedAgent.id : selectedAgentId;
       const res = await api.getAgentOrders(targetId, selectedDate, allDates, Boolean(lockedAgent));
@@ -183,7 +183,7 @@ export function DeliveryDashboard({
 
   // Real-time sync: newly assigned or updated stops appear instantly on the driver's phone
   useRealtimeEvent('OrderChanged', () => {
-    void loadOrders();
+    void loadOrders(true);
     if (!lockedAgent) void loadAgents();
   });
 
@@ -461,7 +461,7 @@ export function DeliveryDashboard({
           >
             {allDates ? 'Showing All Dates' : 'All Dates'}
           </button>
-          <button type="button" className="btn btn-glass btn-sm" onClick={loadOrders} aria-label="Refresh deliveries">
+          <button type="button" className="btn btn-glass btn-sm" onClick={() => void loadOrders()} aria-label="Refresh deliveries">
             <RefreshCw size={14} />
             Refresh
           </button>

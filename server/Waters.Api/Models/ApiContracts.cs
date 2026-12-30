@@ -77,17 +77,6 @@ public sealed class UpdateOrderStatusRequest
     [JsonPropertyName("failureReason")] public string? FailureReason { get; set; }
 }
 
-public sealed class RequestOtpRequest
-{
-    [JsonPropertyName("phone")] public string? Phone { get; set; }
-}
-
-public sealed class VerifyOtpRequest
-{
-    [JsonPropertyName("phone")] public string? Phone { get; set; }
-    [JsonPropertyName("otp")] public string? Otp { get; set; }
-}
-
 public sealed class ReplyAlertRequest
 {
     [JsonPropertyName("reply")] public string? Reply { get; set; }

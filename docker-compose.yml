@@ -32,13 +32,15 @@ services:
       PORT: 4000
       TRUST_PROXY_HEADERS: "true"
       DATABASE_URL: ${DATABASE_URL:-postgresql://waters:change_me_strong_password@postgres:5432/waters}
-      OTP_HMAC_SECRET: ${OTP_HMAC_SECRET:-replace-with-64-char-random-hex-secret-in-production}
+      ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:-replace-with-64-char-random-hex-secret-in-production}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
-      BHASHSMS_BASE_URL: ${BHASHSMS_BASE_URL:-http://bhashsms.com/api/sendmsg.php}
-      BHASHSMS_USER: ${BHASHSMS_USER:-}
-      BHASHSMS_PASS: ${BHASHSMS_PASS:-}
-      BHASHSMS_SENDER: ${BHASHSMS_SENDER:-BUZWAP}
-      BHASHSMS_WEBHOOK_SECRET: ${BHASHSMS_WEBHOOK_SECRET:-}
+      WAM_GATEWAY_URL: ${WAM_GATEWAY_URL:-}
+      WAM_GATEWAY_API_KEY: ${WAM_GATEWAY_API_KEY:-}
+      WAM_GATEWAY_WEBSITE: ${WAM_GATEWAY_WEBSITE:-}
+      WAM_GATEWAY_HMAC: ${WAM_GATEWAY_HMAC:-false}
+      WAM_GATEWAY_ORG_ID: ${WAM_GATEWAY_ORG_ID:-}
+      WAM_GATEWAY_SESSION_ID: ${WAM_GATEWAY_SESSION_ID:-}
+      WAM_WEBHOOK_SECRET: ${WAM_WEBHOOK_SECRET:-}
       DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
     ulimits:
       nofile:

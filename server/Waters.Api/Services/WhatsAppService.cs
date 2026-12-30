@@ -181,11 +181,18 @@ public sealed class WhatsAppService : IWhatsAppService
     {
         try
         {
+            if (!Uri.TryCreate(gatewayUrl.Trim(), UriKind.Absolute, out var targetUri) ||
+                (targetUri.Scheme != Uri.UriSchemeHttps && targetUri.Scheme != Uri.UriSchemeHttp))
+            {
+                _logger.LogWarning("[Wamithra Gateway] Invalid WAM_GATEWAY_URL: {Url}", gatewayUrl);
+                return (false, null);
+            }
+
             var phone = GeoHelper.ToWhatsAppPhone(opts.To);
             var message = opts.Body.Length > 4096 ? opts.Body[..4096] : opts.Body;
             var rawBody = JsonSerializer.Serialize(new { phone, message });
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, gatewayUrl.Trim())
+            using var req = new HttpRequestMessage(HttpMethod.Post, targetUri)
             {
                 Content = new StringContent(rawBody, Encoding.UTF8, "application/json"),
             };

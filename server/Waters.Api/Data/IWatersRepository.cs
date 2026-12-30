@@ -36,10 +36,6 @@ public interface IWatersRepository
     Task<List<DeliveryAgentRecord>> GetActiveAgentsWithLoadAsync(string targetDate);
     Task<DeliveryAgentRecord?> GetAgentByIdAsync(long agentId);
     Task<DeliveryAgentRecord?> FindActiveAgentByPhoneAsync(string normalizedPhone, string rawDigitsWithoutCountry);
-    Task UpsertAgentOtpAsync(string phone, string otpHash, DateTimeOffset expiresAt, DateTimeOffset createdAt);
-    Task<AgentOtpRecord?> GetAgentOtpAsync(string phone);
-    Task RecordFailedOtpAttemptAsync(string phone, int maxAttempts, DateTimeOffset? lockUntil);
-    Task DeleteAgentOtpAsync(string phone);
     Task CreateAgentSessionAsync(string tokenHash, long agentId, DateTimeOffset createdAt, DateTimeOffset expiresAt);
     Task<DeliveryAgentRecord?> GetAgentBySessionTokenHashAsync(string tokenHash);
     Task DeleteAgentSessionAsync(string tokenHash);

@@ -18,7 +18,7 @@ A full-stack web application for managing bottled drinking water and 20L jar sup
   - **Inventory & Suppliers**: Tracks filled jars, empty returns, damaged stock, committed active orders, batch/expiry details, supplier purchase orders (`PO`), and Goods Receipt Notes (`GRN`).
   - **Finance & Operations**: Tracks day/month/year revenue (cached with instant invalidation), estimated profit, daily expenses, empty can ledger, service zones, and CSV exports.
 - **Delivery Partner Portal (`/delivery`)**:
-  - **OTP or Password Sign-In** with strict **data isolation** (`GET /api/agents/{id}/orders` enforces Bearer token ownership so each partner only sees orders assigned to them).
+  - **Password Sign-In** with strict **data isolation** (`GET /api/agents/{id}/orders` enforces Bearer token ownership so each partner only sees orders assigned to them).
   - **Interactive Route Map (`Route Map` tab & `Start Delivery Map` button)**: Powered by Leaflet + OpenStreetMap (no API key required) with automatic dark mode, live GPS (`Use My Location`), **2-Opt start-to-end distance optimization** with distance savings badge, clear `START` and `END` stop markers, `Current Order` / `Fit All` jump buttons, leg-by-leg distance timeline, and one-tap **Start Multi-Stop GPS** navigation in Google Maps.
   - **Delivery & Payment Updates**: Update order status, log empty cans returned, and switch payment status via a centered popup picker (`Paid — Cash (COD)`, `Paid — UPI`, `Pending`).
   - **Postpone / Reschedule Deliveries**: Move active or missed deliveries to a future date (`Tomorrow`, `+2 Days`, `+3 Days`, or calendar date) with an optional reason. Enforces a **one-time postpone rule** and **future-date-only validation** on both frontend and backend.
@@ -36,7 +36,7 @@ A full-stack web application for managing bottled drinking water and 20L jar sup
 | **Backend** | ASP.NET Core 8 Web API | `server/Waters.Api/` |
 | **Database** | PostgreSQL (`Npgsql`, auto-prepared statements) | Normalized schema auto-initialized on startup |
 | **Real-Time** | SignalR WebSockets | `/hubs/waters` |
-| **Messaging** | BhashSMS WhatsApp Business API | Webhook + outbound notifications/OTP |
+| **Messaging** | Wamithra WhatsApp Gateway | Webhook + outbound notifications |
 | **Caching & Async** | `IMemoryCache` + bounded `Channel` worker | `PerformanceServices.cs` |
 
 ---
@@ -83,29 +83,21 @@ PORT=4000
 DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 
 # Security secrets (generate strong random 64-char hex strings)
-OTP_HMAC_SECRET=
 ADMIN_ENCRYPTION_KEY=
 ALLOWED_ORIGINS=http://localhost:5000,http://127.0.0.1:5000
 
-# WhatsApp / BhashSMS configuration
-BHASHSMS_BASE_URL=http://bhashsms.com/api/sendmsg.php
-BHASHSMS_USER=
-BHASHSMS_PASS=
-BHASHSMS_SENDER=BUZWAP
-BHASHSMS_WEBHOOK_SECRET=
-
-# Optional approved WhatsApp templates for messages outside the 24-hour window
-BHASHSMS_ORDER_CONFIRMED_TEMPLATE=
-BHASHSMS_ORDER_PICKED_TEMPLATE=
-BHASHSMS_ORDER_TRANSIT_TEMPLATE=
-BHASHSMS_ORDER_OUT_TEMPLATE=
-BHASHSMS_ORDER_DELIVERED_TEMPLATE=
-BHASHSMS_ORDER_CANCELLED_TEMPLATE=
+# Wamithra WhatsApp Gateway configuration
+WAM_GATEWAY_URL=
+WAM_GATEWAY_API_KEY=
+WAM_GATEWAY_WEBSITE=
+WAM_GATEWAY_HMAC=false
+WAM_GATEWAY_ORG_ID=
+WAM_GATEWAY_SESSION_ID=
+WAM_WEBHOOK_SECRET=
 
 # Local testing only (always set to false in production)
 DEMO_LOGIN_ENABLED=false
 DEMO_AGENT_PHONE=9999999999
-DEMO_AGENT_OTP=123456
 DEMO_AGENT_NAME=Karthik Nair
 ```
 
@@ -194,7 +186,6 @@ Then copy `deploy/linux/nginx.conf` to `/etc/nginx/sites-available/waters.conf`,
 - Admin username stored encrypted (AES-256-GCM) with HMAC-SHA256 blind indexing for lookup.
 - Passwords hashed with PBKDF2-SHA512 (`120,000` iterations); partner passwords cannot be viewed or reset by admins.
 - Delivery partner API calls enforce session-token ownership (`401` / `403`).
-- OTP codes hashed with HMAC-SHA256 with lockout protection.
 - Pooled PostgreSQL connections with auto-prepared statements (`MaxAutoPrepare = 25`).
 - In-memory caching for stats, revenue, catalog, and zones with instant SignalR-coupled invalidation.
 - Non-blocking background worker (`Channel`) for WhatsApp notifications.

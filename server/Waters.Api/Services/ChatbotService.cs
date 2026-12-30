@@ -363,7 +363,7 @@ public sealed partial class ChatbotService
         await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
         const string reply =
             "Alert Received!\n\n" +
-            "Your query has been sent to Waters Owner Dashboard. We will reply right here shortly.\n\n" +
+            "Your query has been sent to Sree Shakthi Support. We will reply right here shortly.\n\n" +
             "Reply \"Menu\" anytime.";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "AWAIT_MENU");
@@ -371,7 +371,14 @@ public sealed partial class ChatbotService
 
     private async Task<ChatbotReply> HandleNameAsync(string from, string text, ChatbotDraft draft)
     {
-        draft.CustomerName = text;
+        var name = text.Trim();
+        if (name.Length < 2)
+        {
+            const string errReply = "Please enter a valid name (at least 2 characters):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_NAME");
+        }
+        draft.CustomerName = name;
         await SaveSessionAsync(from, "ASK_CONTACT_PHONE", draft);
         var reply = $"Thanks, {draft.CustomerName}!\n\nEnter Contact Phone Number for delivery (or reply \"same\" to use {from}):";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
@@ -380,7 +387,20 @@ public sealed partial class ChatbotService
 
     private async Task<ChatbotReply> HandleContactPhoneAsync(string from, string text, string lower, ChatbotDraft draft)
     {
-        draft.ContactPhone = lower == "same" ? from : text;
+        if (lower == "same")
+        {
+            draft.ContactPhone = from;
+        }
+        else if (GeoHelper.TryNormalizeTenDigitPhone(text, out var normalized))
+        {
+            draft.ContactPhone = normalized;
+        }
+        else
+        {
+            const string errReply = "Please enter a valid 10-digit phone number (or reply \"same\"):";
+            await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
+            return new ChatbotReply(errReply, "ASK_CONTACT_PHONE");
+        }
 
         if (draft.OrderType == "commercial")
         {
@@ -587,16 +607,19 @@ public sealed partial class ChatbotService
 
     private async Task<ChatbotReply> HandleDateAsync(string from, string text, string lower, ChatbotDraft draft)
     {
+        var todayDate = DateOnly.FromDateTime(DateTime.UtcNow);
         string prefDate;
         if (lower == "today")
-            prefDate = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+            prefDate = todayDate.ToString("yyyy-MM-dd");
         else if (lower == "tomorrow")
-            prefDate = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
-        else if (IsoDateRegex().IsMatch(text))
-            prefDate = text;
+            prefDate = todayDate.AddDays(1).ToString("yyyy-MM-dd");
+        else if (IsoDateRegex().IsMatch(text) &&
+                 DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsed) &&
+                 parsed >= todayDate)
+            prefDate = parsed.ToString("yyyy-MM-dd");
         else
         {
-            const string errReply = "Please reply \"today\", \"tomorrow\", or a valid date like 2026-12-15:";
+            var errReply = $"Please reply \"today\", \"tomorrow\", or a valid future date (e.g. {todayDate.AddDays(2):yyyy-MM-dd}):";
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
             return new ChatbotReply(errReply, "ASK_DATE");
         }
@@ -682,7 +705,7 @@ public sealed partial class ChatbotService
                 $"Plan: {canCount} × {canSize} ({freq.ToUpperInvariant()})\n" +
                 $"Next Delivery: {nextDate} · {prefTime}\n" +
                 $"Payment: {payMode.ToUpperInvariant()}\n\n" +
-                "Thank you for subscribing to Waters!";
+                "Thank you for subscribing to Sree Shakthi!";
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
             {
                 To = from,

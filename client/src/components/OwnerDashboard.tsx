@@ -140,8 +140,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [ordersRes, statsRes, agentsRes] = await Promise.all([
         api.getOrders({
@@ -190,7 +190,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
   }, [loadData]);
 
   useRealtimeEvent('OrderChanged', () => {
-    void loadData();
+    void loadData(true);
   });
 
   const handleAssignOrder = async (method: AssignmentMethod, agentId?: number) => {
@@ -228,7 +228,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     }
 
     onNotify(`${targetCode}: Assigned to ${res.agentName} (${res.method})`);
-    void loadData();
+    void loadData(true);
   };
 
   const handleBulkAssign = async () => {
@@ -389,7 +389,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
             <Download size={14} />
             Export CSV
           </button>
-          <button type="button" className="btn btn-glass btn-sm" onClick={loadData}>
+          <button type="button" className="btn btn-glass btn-sm" onClick={() => void loadData()}>
             <RefreshCw size={14} />
             Refresh
           </button>

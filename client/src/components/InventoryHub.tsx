@@ -198,8 +198,8 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
     }
   }, [initialSubTab]);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [stockRes, supRes, poRes] = await Promise.all([
         api.getStock(),
@@ -237,7 +237,7 @@ export function InventoryHub({ initialSubTab, onNotify }: InventoryHubProps) {
 
   useRealtimeEvent<{ scope?: string }>('DataUpdated', (payload) => {
     if (!payload?.scope || payload.scope === 'inventory') {
-      void loadAll();
+      void loadAll(true);
     }
   });
 

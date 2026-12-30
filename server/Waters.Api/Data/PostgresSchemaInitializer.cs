@@ -174,15 +174,6 @@ public static class PostgresSchemaInitializer
             created_at TIMESTAMPTZ NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS agent_otps (
-            phone TEXT PRIMARY KEY,
-            otp_hash TEXT NOT NULL,
-            failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
-            locked_until TIMESTAMPTZ,
-            expires_at TIMESTAMPTZ NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL
-        );
-
         CREATE TABLE IF NOT EXISTS agent_sessions (
             token_hash TEXT PRIMARY KEY,
             agent_id BIGINT NOT NULL REFERENCES delivery_agents(id) ON DELETE CASCADE,
@@ -383,27 +374,7 @@ public static class PostgresSchemaInitializer
     public const string MigrationSql = """
         DO $$
         BEGIN
-            IF EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_name = 'agent_otps' AND column_name = 'otp_code'
-            ) THEN
-                DELETE FROM agent_otps;
-                ALTER TABLE agent_otps RENAME COLUMN otp_code TO otp_hash;
-            END IF;
-
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_name = 'agent_otps' AND column_name = 'failed_attempts'
-            ) THEN
-                ALTER TABLE agent_otps ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0;
-            END IF;
-
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_name = 'agent_otps' AND column_name = 'locked_until'
-            ) THEN
-                ALTER TABLE agent_otps ADD COLUMN locked_until TIMESTAMPTZ;
-            END IF;
+            DROP TABLE IF EXISTS agent_otps;
 
             IF EXISTS (
                 SELECT 1 FROM information_schema.columns
@@ -519,10 +490,9 @@ public static class PostgresSchemaInitializer
             await migCmd.ExecuteNonQueryAsync(ct);
         }
 
-        // Purge expired sessions & OTPs on startup
+        // Purge expired sessions on startup
         await using (var cleanupCmd = new NpgsqlCommand("""
             DELETE FROM agent_sessions WHERE expires_at < NOW();
-            DELETE FROM agent_otps WHERE expires_at < NOW();
             DELETE FROM admin_sessions WHERE expires_at < NOW();
             """, conn))
         {

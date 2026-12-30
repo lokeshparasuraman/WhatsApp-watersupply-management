@@ -35,16 +35,31 @@ public sealed class WhatsAppController : ControllerBase
     {
         var wamUrl = Environment.GetEnvironmentVariable("WAM_GATEWAY_URL")?.Trim();
         var wamKey = Environment.GetEnvironmentVariable("WAM_GATEWAY_API_KEY")?.Trim();
+        var wamWebsite = Environment.GetEnvironmentVariable("WAM_GATEWAY_WEBSITE")?.Trim();
+        var wamSessionId = Environment.GetEnvironmentVariable("WAM_GATEWAY_SESSION_ID")?.Trim();
         var webhookSecret = Environment.GetEnvironmentVariable("WAM_WEBHOOK_SECRET")?.Trim();
-        var wamConfigured = !string.IsNullOrWhiteSpace(wamUrl) && !string.IsNullOrWhiteSpace(wamKey);
+
+        var urlValid = Uri.TryCreate(wamUrl, UriKind.Absolute, out var parsedUri)
+            && (parsedUri.Scheme == Uri.UriSchemeHttp || parsedUri.Scheme == Uri.UriSchemeHttps);
+        var keyPresent = !string.IsNullOrWhiteSpace(wamKey);
+        var wamConfigured = urlValid && keyPresent;
+
+        var missing = new List<string>();
+        if (!urlValid) missing.Add("WAM_GATEWAY_URL");
+        if (!keyPresent) missing.Add("WAM_GATEWAY_API_KEY");
+        if (string.IsNullOrWhiteSpace(webhookSecret)) missing.Add("WAM_WEBHOOK_SECRET");
 
         return Ok(new
         {
             provider = wamConfigured ? "wamithra" : "webhook_only",
             wamithraConfigured = wamConfigured,
+            gatewayUrlValid = urlValid,
+            website = wamWebsite,
+            sessionIdConfigured = !string.IsNullOrWhiteSpace(wamSessionId),
             webhookSecretSet = !string.IsNullOrWhiteSpace(webhookSecret),
             hmacEnabled = string.Equals(Environment.GetEnvironmentVariable("WAM_GATEWAY_HMAC")?.Trim(), "true", StringComparison.OrdinalIgnoreCase),
             webhookPath = "/api/whatsapp/webhook",
+            missingConfig = missing,
         });
     }
 
@@ -78,7 +93,16 @@ public sealed class WhatsAppController : ControllerBase
 
         if (!string.IsNullOrEmpty(configuredSecret) && !IsAuthorizedWebhookRequest(configuredSecret, rawBody))
         {
-            _logger.LogWarning("Rejected unauthorized WhatsApp webhook request from {Ip}", HttpContext.Connection.RemoteIpAddress);
+            var headerNames = string.Join(", ", Request.Headers.Keys.Where(k =>
+                k.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(k, "Authorization", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(k, "Content-Type", StringComparison.OrdinalIgnoreCase)));
+            _logger.LogWarning(
+                "Rejected unauthorized WhatsApp webhook request from {Ip} (method={Method}, bytes={Bytes}, headers=[{Headers}])",
+                HttpContext.Connection.RemoteIpAddress,
+                Request.Method,
+                rawBody?.Length ?? 0,
+                headerNames);
             return Unauthorized(new { error = "Invalid webhook secret or signature." });
         }
 
@@ -87,7 +111,9 @@ public sealed class WhatsAppController : ControllerBase
             var (from, text, location) = await ExtractInboundPayloadAsync(rawBody);
             if (!string.IsNullOrEmpty(from) && (!string.IsNullOrEmpty(text) || location is not null))
             {
+                _logger.LogInformation("[WhatsApp Inbound] From={From} Text={Text} HasLocation={HasLocation}", from, text, location is not null);
                 var result = await _chatbot.HandleIncomingMessageAsync(from, text ?? string.Empty, location);
+                _logger.LogInformation("[WhatsApp Reply] To={To} State={State} Order={OrderCode}", from, result.State, result.CreatedOrderCode ?? "-");
                 return Ok(new
                 {
                     ok = true,
@@ -96,6 +122,14 @@ public sealed class WhatsAppController : ControllerBase
                     createdOrderCode = result.CreatedOrderCode,
                 });
             }
+            var preview = string.IsNullOrWhiteSpace(rawBody)
+                ? "(empty)"
+                : (rawBody.Length > 500 ? rawBody[..500] : rawBody);
+            _logger.LogInformation(
+                "[WhatsApp Webhook] Ignored non-message or unsupported payload (method={Method}, bytes={Bytes}, body={Body})",
+                Request.Method,
+                rawBody?.Length ?? 0,
+                preview);
             return Ok(new { ok = true });
         }
         catch (Exception ex)
@@ -114,10 +148,14 @@ public sealed class WhatsAppController : ControllerBase
         if (!string.IsNullOrEmpty(provided) && SecurityHelper.FixedTimeEquals(provided, configuredSecret))
             return true;
 
-        // 2. Wamithra Outbound Webhook HMAC-SHA256 signature (X-Wamithra-Signature)
+        // 2. Wamithra Outbound Webhook HMAC-SHA256 signature
         var sigHeader = Request.Headers["X-Wamithra-Signature"].ToString().Trim();
         if (string.IsNullOrEmpty(sigHeader))
             sigHeader = Request.Headers["X-Wam-Bot-Signature"].ToString().Trim();
+        if (string.IsNullOrEmpty(sigHeader))
+            sigHeader = Request.Headers["X-Wam-Signature"].ToString().Trim();
+        if (string.IsNullOrEmpty(sigHeader))
+            sigHeader = Request.Headers["X-Hub-Signature-256"].ToString().Trim();
 
         if (!string.IsNullOrEmpty(sigHeader) && rawBody is not null)
         {
@@ -131,6 +169,8 @@ public sealed class WhatsAppController : ControllerBase
                 return true;
 
             var ts = Request.Headers["X-Wam-Timestamp"].ToString().Trim();
+            if (string.IsNullOrEmpty(ts))
+                ts = Request.Headers["X-Wamithra-Timestamp"].ToString().Trim();
             if (!string.IsNullOrEmpty(ts))
             {
                 var expectedTs = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes($"{ts}.{rawBody}"))).ToLowerInvariant();
@@ -233,19 +273,29 @@ public sealed class WhatsAppController : ControllerBase
                         parsedLocation = ParseLocationElement(locObj);
                     }
 
-                    // Ignore non-inbound event types if explicitly provided (e.g. message.sent, review.submitted)
-                    if (dict.TryGetValue("event", out var evt) &&
-                        !string.IsNullOrWhiteSpace(evt) &&
-                        !evt.Contains("received", StringComparison.OrdinalIgnoreCase) &&
-                        !evt.Contains("inbound", StringComparison.OrdinalIgnoreCase) &&
-                        !evt.Contains("message", StringComparison.OrdinalIgnoreCase))
+                    // Ignore outbound / self messages to prevent infinite auto-reply loops
+                    if (IsTrueFlag(dict, "fromMe") || IsTrueFlag(dict, "from_me") || IsTrueFlag(dict, "isFromMe"))
+                        return (null, null, null);
+                    if (dict.TryGetValue("direction", out var dir) &&
+                        string.Equals(dir, "outbound", StringComparison.OrdinalIgnoreCase))
                     {
                         return (null, null, null);
                     }
-                    if (dict.TryGetValue("event", out var evt2) &&
-                        string.Equals(evt2, "message.sent", StringComparison.OrdinalIgnoreCase))
+
+                    // Ignore non-inbound event types (sent, delivered, read, failed, status, ack, etc.)
+                    if (dict.TryGetValue("event", out var evt) && !string.IsNullOrWhiteSpace(evt))
                     {
-                        return (null, null, null);
+                        var evtLower = evt.Trim().ToLowerInvariant();
+                        var isIgnoredStatus = evtLower is "message.sent" or "message.delivered" or "message.read"
+                            or "message.failed" or "message.ack" or "message.status" or "message.revoked"
+                            or "message.deleted" or "status.updated";
+                        var isInbound = evtLower.Contains("received", StringComparison.Ordinal)
+                            || evtLower.Contains("inbound", StringComparison.Ordinal)
+                            || evtLower.Contains("incoming", StringComparison.Ordinal)
+                            || evtLower == "message"
+                            || evtLower == "messages.upsert";
+                        if (isIgnoredStatus || (!isInbound && !evtLower.Contains("message", StringComparison.Ordinal)))
+                            return (null, null, null);
                     }
 
                     // Support WhatsApp Cloud API nested webhook format
@@ -301,11 +351,18 @@ public sealed class WhatsAppController : ControllerBase
         }
 
         string? rawFrom = null;
-        foreach (var k in new[] { "phone", "mobile", "from", "sender", "sender_phone", "from_phone", "contact_phone", "whatsapp_number", "wa_id" })
+        foreach (var k in new[] { "phone", "mobile", "from", "sender", "sender_phone", "from_phone", "contact_phone", "whatsapp_number", "wa_id", "chatId" })
         {
             if (dict.TryGetValue(k, out rawFrom) && !string.IsNullOrWhiteSpace(rawFrom))
                 break;
             rawFrom = null;
+        }
+
+        // Never auto-reply to WhatsApp group chats
+        if (!string.IsNullOrWhiteSpace(rawFrom) &&
+            rawFrom.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, null, null);
         }
 
         string? rawText = null;
@@ -327,10 +384,17 @@ public sealed class WhatsAppController : ControllerBase
         return (normalizedFrom, rawText?.Trim() ?? string.Empty, parsedLocation);
     }
 
+    private static bool IsTrueFlag(Dictionary<string, string> dict, string key) =>
+        dict.TryGetValue(key, out var val) &&
+        (string.Equals(val, "true", StringComparison.OrdinalIgnoreCase) || val == "1");
+
     private static void CopyJsonFields(JsonElement obj, Dictionary<string, string> dict)
     {
         foreach (var prop in obj.EnumerateObject())
         {
+            // Skip nested objects/arrays so wrapper fields (e.g. "message": { ... }) do not become raw JSON strings
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array or JsonValueKind.Null)
+                continue;
             var val = prop.Value.ValueKind == JsonValueKind.String ? prop.Value.GetString() : prop.Value.ToString();
             if (!string.IsNullOrWhiteSpace(val) && !dict.ContainsKey(prop.Name))
                 dict[prop.Name] = val;

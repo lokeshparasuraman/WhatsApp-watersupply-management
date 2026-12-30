@@ -4,11 +4,10 @@ using Waters.Api.Data;
 namespace Waters.Api.Security;
 
 /// <summary>
-/// Optional single demo delivery-partner login for testing the OTP flow without a real
-/// WhatsApp gateway. Controlled entirely by environment variables and disabled by default.
+/// Optional single demo delivery-partner record for local testing.
+/// Controlled entirely by environment variables and disabled by default.
 ///   DEMO_LOGIN_ENABLED=true
 ///   DEMO_AGENT_PHONE=9999999999
-///   DEMO_AGENT_OTP=123456
 ///   DEMO_AGENT_NAME=Shakthi
 /// </summary>
 public static class DemoLogin
@@ -18,15 +17,6 @@ public static class DemoLogin
 
     public static string Phone =>
         GeoHelper.NormalizeIndianPhone(Environment.GetEnvironmentVariable("DEMO_AGENT_PHONE")?.Trim() is { Length: > 0 } p ? p : "9999999999");
-
-    public static string Otp
-    {
-        get
-        {
-            var raw = Environment.GetEnvironmentVariable("DEMO_AGENT_OTP")?.Trim();
-            return raw is { Length: 6 } && raw.All(char.IsDigit) ? raw : "123456";
-        }
-    }
 
     public static string Name =>
         Environment.GetEnvironmentVariable("DEMO_AGENT_NAME")?.Trim() is { Length: > 0 } n ? n : "Karthik Nair";

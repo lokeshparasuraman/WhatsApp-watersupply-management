@@ -34,8 +34,8 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
     }
   }, [initialPeriod]);
 
-  const loadRevenue = useCallback(async () => {
-    setLoading(true);
+  const loadRevenue = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.getRevenue(period);
       setData(res);
@@ -51,12 +51,12 @@ export function RevenuePage({ initialPeriod, onNotify }: RevenuePageProps) {
   }, [loadRevenue]);
 
   useRealtimeEvent('OrderChanged', () => {
-    void loadRevenue();
+    void loadRevenue(true);
   });
 
   useRealtimeEvent<{ scope?: string }>('DataUpdated', (payload) => {
     if (!payload?.scope || payload.scope === 'inventory') {
-      void loadRevenue();
+      void loadRevenue(true);
     }
   });
 

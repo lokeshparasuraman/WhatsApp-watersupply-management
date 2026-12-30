@@ -1067,72 +1067,6 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         return await reader.ReadAsync() ? ReadAgent(reader, includeStats: false) : null;
     }
 
-    public async Task UpsertAgentOtpAsync(string phone, string otpHash, DateTimeOffset expiresAt, DateTimeOffset createdAt)
-    {
-        await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("""
-            INSERT INTO agent_otps (phone, otp_hash, failed_attempts, locked_until, expires_at, created_at)
-            VALUES (@phone, @otpHash, 0, NULL, @exp, @created)
-            ON CONFLICT (phone) DO UPDATE SET
-              otp_hash = EXCLUDED.otp_hash,
-              failed_attempts = 0,
-              locked_until = NULL,
-              expires_at = EXCLUDED.expires_at,
-              created_at = EXCLUDED.created_at
-            """, conn);
-        cmd.Parameters.AddWithValue("phone", phone);
-        cmd.Parameters.AddWithValue("otpHash", otpHash);
-        cmd.Parameters.AddWithValue("exp", expiresAt);
-        cmd.Parameters.AddWithValue("created", createdAt);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    public async Task<AgentOtpRecord?> GetAgentOtpAsync(string phone)
-    {
-        await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand(
-            "SELECT phone, otp_hash, failed_attempts, locked_until, expires_at, created_at FROM agent_otps WHERE phone = @phone",
-            conn);
-        cmd.Parameters.AddWithValue("phone", phone);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync()) return null;
-        return new AgentOtpRecord
-        {
-            Phone = reader.GetString(0),
-            OtpHash = reader.GetString(1),
-            FailedAttempts = reader.GetInt32(2),
-            LockedUntil = reader.IsDBNull(3) ? null : reader.GetFieldValue<DateTimeOffset>(3),
-            ExpiresAt = reader.GetFieldValue<DateTimeOffset>(4),
-            CreatedAt = reader.GetFieldValue<DateTimeOffset>(5),
-        };
-    }
-
-    public async Task RecordFailedOtpAttemptAsync(string phone, int maxAttempts, DateTimeOffset? lockUntil)
-    {
-        await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("""
-            UPDATE agent_otps
-            SET failed_attempts = failed_attempts + 1,
-                locked_until = CASE
-                    WHEN failed_attempts + 1 >= @maxAttempts THEN @lockUntil
-                    ELSE locked_until
-                END
-            WHERE phone = @phone
-            """, conn);
-        cmd.Parameters.AddWithValue("phone", phone);
-        cmd.Parameters.AddWithValue("maxAttempts", maxAttempts);
-        cmd.Parameters.AddWithValue("lockUntil", (object?)lockUntil ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    public async Task DeleteAgentOtpAsync(string phone)
-    {
-        await using var conn = await _dataSource.OpenConnectionAsync();
-        await using var cmd = new NpgsqlCommand("DELETE FROM agent_otps WHERE phone = @phone", conn);
-        cmd.Parameters.AddWithValue("phone", phone);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
     public async Task CreateAgentSessionAsync(string tokenHash, long agentId, DateTimeOffset createdAt, DateTimeOffset expiresAt)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();
@@ -1175,7 +1109,6 @@ public sealed partial class PostgresWatersRepository : IWatersRepository
         await using var conn = await _dataSource.OpenConnectionAsync();
         await using var cmd = new NpgsqlCommand("""
             DELETE FROM agent_sessions WHERE expires_at < NOW();
-            DELETE FROM agent_otps WHERE expires_at < NOW() AND (locked_until IS NULL OR locked_until < NOW());
             """, conn);
         await cmd.ExecuteNonQueryAsync();
     }

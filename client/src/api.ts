@@ -286,23 +286,6 @@ export const api = {
     return request<{ data: Order[] }>(`/api/agents/${agentId}/orders?${qs.toString()}`, { headers });
   },
 
-  requestAgentOtp(phone: string) {
-    return request<{ sent: boolean; deliveredLive: boolean; phone: string; agentName: string; expiresInSeconds: number }>(
-      '/api/agents/auth/request-otp',
-      {
-        method: 'POST',
-        body: JSON.stringify({ phone }),
-      }
-    );
-  },
-
-  verifyAgentOtp(phone: string, otp: string) {
-    return request<{ token: string; agent: DeliveryAgent }>('/api/agents/auth/verify-otp', {
-      method: 'POST',
-      body: JSON.stringify({ phone, otp }),
-    });
-  },
-
   loginAgentPassword(phone: string, password: string) {
     return request<{ token: string; agent: DeliveryAgent }>('/api/agents/auth/login-password', {
       method: 'POST',

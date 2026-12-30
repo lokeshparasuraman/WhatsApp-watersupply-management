@@ -219,16 +219,6 @@ public sealed class PaymentTransactionRecord
     [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
 }
 
-public sealed class AgentOtpRecord
-{
-    public string Phone { get; set; } = string.Empty;
-    public string OtpHash { get; set; } = string.Empty;
-    public int FailedAttempts { get; set; }
-    public DateTimeOffset? LockedUntil { get; set; }
-    public DateTimeOffset ExpiresAt { get; set; }
-    public DateTimeOffset CreatedAt { get; set; }
-}
-
 public sealed class SupplierRecord
 {
     [JsonPropertyName("id")] public long Id { get; set; }

@@ -48,27 +48,33 @@ export function SlidingPillTabs<T extends string>({
   const checkLayout = () => {
     const w = window.innerWidth;
     if (w <= 680) {
-      setUsePopup(true);
+      setUsePopup((prev) => (prev ? prev : true));
       return;
     }
     const wrapWidth = wrapRef.current?.clientWidth || w;
     const estimatedNeeded = items.length * 126;
-    if (estimatedNeeded > wrapWidth + 24 && items.length > 2) {
-      setUsePopup(true);
+    if (items.length > 2) {
+      setUsePopup((prev) => {
+        if (prev && estimatedNeeded < wrapWidth - 8) return false;
+        if (!prev && estimatedNeeded > wrapWidth + 24) return true;
+        return prev;
+      });
       return;
     }
-    setUsePopup(false);
+    setUsePopup((prev) => (prev ? false : prev));
     setPopupOpen(false);
   };
 
   const measure = () => {
     const activeBtn = btnRefs.current[value];
     if (!activeBtn) return;
-    setIndicator({
-      left: activeBtn.offsetLeft,
-      width: activeBtn.offsetWidth,
-      ready: true,
-    });
+    const left = activeBtn.offsetLeft;
+    const width = activeBtn.offsetWidth;
+    setIndicator((prev) =>
+      prev.ready && prev.left === left && prev.width === width
+        ? prev
+        : { left, width, ready: true }
+    );
   };
 
   useLayoutEffect(() => {
@@ -80,24 +86,26 @@ export function SlidingPillTabs<T extends string>({
   }, [value, signature, usePopup]);
 
   useEffect(() => {
-    const onResize = () => {
-      checkLayout();
-      if (!usePopup) measure();
+    let rafId = 0;
+    const scheduleMeasure = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        checkLayout();
+        if (!usePopup) measure();
+      });
     };
     const activeBtn = btnRefs.current[value];
     const ro =
       typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            checkLayout();
-            if (!usePopup) measure();
-          })
+        ? new ResizeObserver(scheduleMeasure)
         : null;
     if (ro && activeBtn) ro.observe(activeBtn);
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', scheduleMeasure);
     return () => {
+      cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', scheduleMeasure);
     };
   }, [value, signature, usePopup]);
 
