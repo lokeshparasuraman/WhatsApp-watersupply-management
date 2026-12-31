@@ -95,7 +95,7 @@ public sealed class ChatbotSettingsService
         MainMenuOptions = new List<ChatbotMenuOption>
         {
             new() { Key = "1", Icon = "1.", Label = "Home Order", Sublabel = "", Section = "order", Action = "home", Enabled = true },
-            new() { Key = "2", Icon = "2.", Label = "Commercial / Bulk Order", Sublabel = "", Section = "order", Action = "commercial", Enabled = true },
+            new() { Key = "2", Icon = "2.", Label = "Bulk Order", Sublabel = "", Section = "order", Action = "commercial", Enabled = true },
             new() { Key = "3", Icon = "3.", Label = "Repeat Last Order", Sublabel = "", Section = "order", Action = "repeat", Enabled = true },
             new() { Key = "4", Icon = "4.", Label = "Subscription", Sublabel = "", Section = "order", Action = "subscription", Enabled = true },
             new() { Key = "5", Icon = "5.", Label = "Track Order", Sublabel = "", Section = "support", Action = "track", Enabled = true },
@@ -125,18 +125,18 @@ public sealed class ChatbotSettingsService
         },
         Prompts = new ChatbotPromptsConfig
         {
-            AskNameHome = "Home Order\n\nEnter your name:",
-            AskNameCommercial = "Commercial Order\n\nEnter contact name:",
-            AskPhone = "Thanks, {name}.\n\nEnter 10-digit mobile number (or reply SAME to use {from}):",
+            AskNameHome = "Home Order\nEnter your name:",
+            AskNameCommercial = "Commercial Order\nEnter contact name:",
+            AskPhone = "Thanks, {name}.\nEnter 10-digit mobile number (or reply SAME to use {from}):",
             AskAddressHome = "Enter delivery address (or share your WhatsApp location pin):",
             AskAddressCommercial = "Enter business delivery address (or share your WhatsApp location pin):",
             AskArea = "Enter area / locality:",
             AskPincode = "Enter 6-digit pincode:",
             AskLandmark = "Enter nearby landmark:",
             AskDate = "Delivery date:\nReply today ({today}), tomorrow ({tomorrow}), or YYYY-MM-DD:",
-            AskQuery = "Support\n\nType your question or issue (include Order ID if you have one):",
-            AskSubFreq = "Subscription\n\nChoose frequency:\n1. Daily\n2. Alternate Days\n3. Weekly",
-            QueryReceived = "Thank you. Your query has been sent to our team. We will reply shortly.\n\nReply MENU for options.",
+            AskQuery = "Support\nType your question or issue (include Order ID if you have one):",
+            AskSubFreq = "Subscription\n1. Daily\n2. Alternate Days\n3. Weekly",
+            QueryReceived = "Thank you. Your query has been sent to our team. We will reply shortly.\nReply MENU for options.",
             OrderConfirmedFooter = "Reply 5 to track or MENU for options.",
             DeliveredFooter = "Reply 3 to reorder or MENU for options.",
         },
@@ -263,19 +263,11 @@ public sealed class ChatbotSettingsService
         if (!string.IsNullOrWhiteSpace(cfg.BrandTagline))
             lines.Add(cfg.BrandTagline);
         if (!string.IsNullOrWhiteSpace(cfg.MainMenuHeader))
-        {
-            lines.Add(string.Empty);
             lines.Add(cfg.MainMenuHeader);
-        }
-        lines.Add(string.Empty);
         foreach (var opt in enabled)
             lines.Add(FormatMenuLine(opt));
-
         if (!string.IsNullOrWhiteSpace(cfg.MainMenuFooter))
-        {
-            lines.Add(string.Empty);
             lines.Add(cfg.MainMenuFooter);
-        }
 
         return string.Join("\n", lines);
     }
@@ -284,10 +276,8 @@ public sealed class ChatbotSettingsService
     {
         var enabled = cfg.CanSizes.Where(c => c.Enabled).ToList();
         var lines = new List<string> { "Choose pack size:" };
-        lines.Add(string.Empty);
         foreach (var c in enabled)
             lines.Add($"{c.Key}. {c.Name} - Rs.{c.Price}");
-        lines.Add(string.Empty);
         lines.Add($"Reply {string.Join(", ", enabled.Select(c => c.Key))}");
         return string.Join("\n", lines);
     }
@@ -296,10 +286,8 @@ public sealed class ChatbotSettingsService
     {
         var enabled = cfg.TimeSlots.Where(t => t.Enabled).ToList();
         var lines = new List<string> { "Choose delivery time:" };
-        lines.Add(string.Empty);
         foreach (var t in enabled)
             lines.Add($"{t.Key}. {t.Label}");
-        lines.Add(string.Empty);
         lines.Add($"Reply {enabled.FirstOrDefault()?.Key ?? "1"} to {enabled.LastOrDefault()?.Key ?? "5"}");
         return string.Join("\n", lines);
     }
@@ -312,7 +300,6 @@ public sealed class ChatbotSettingsService
             $"Order: {canCount} x {canSize}",
             $"Slot: {prefDate}, {prefTime}",
             $"Total: Rs.{total}",
-            string.Empty,
             "Choose payment:",
         };
         foreach (var p in enabled)
