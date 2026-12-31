@@ -5,7 +5,7 @@ import { useScrollLock } from '../hooks/useScrollLock';
 import { BrandLogo } from './BrandLogo';
 import { useTheme } from '../hooks/useTheme';
 
-export type ActiveTab = 'owner' | 'revenue' | 'inventory' | 'intelligence' | 'ledger' | 'delivery' | 'alerts';
+export type ActiveTab = 'owner' | 'revenue' | 'inventory' | 'intelligence' | 'ledger' | 'delivery' | 'alerts' | 'chatbot';
 
 export interface NavNavigateOptions {
   tab: ActiveTab;
@@ -230,6 +230,22 @@ const NAV_CONFIG: NavItemConfig[] = [
         links: [
           { label: 'Can & Deposit Ledger', tab: 'ledger', subTab: 'cans' },
           { label: 'Subscriptions', tab: 'ledger', subTab: 'subscriptions' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'chatbot',
+    label: 'Chatbot',
+    columns: [
+      {
+        eyebrow: 'WhatsApp Bot Studio',
+        links: [
+          { label: 'Main Menu Options', tab: 'chatbot', subTab: 'menu' },
+          { label: 'Pack Sizes & Prices', tab: 'chatbot', subTab: 'sizes' },
+          { label: 'Delivery Time Slots', tab: 'chatbot', subTab: 'slots' },
+          { label: 'Payment Modes', tab: 'chatbot', subTab: 'payments' },
+          { label: 'Messages & Prompts', tab: 'chatbot', subTab: 'prompts' },
         ],
       },
     ],

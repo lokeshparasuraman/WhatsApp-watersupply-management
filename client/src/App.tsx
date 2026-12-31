@@ -1,19 +1,54 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { api } from './api';
 import { useRealtimeEvent } from './realtime';
 import type { OrderStats } from './types';
 import { Navbar, type ActiveTab, type NavNavigateOptions } from './components/Navbar';
-import { OwnerDashboard } from './components/OwnerDashboard';
-import { RevenuePage } from './components/RevenuePage';
-import { InventoryHub } from './components/InventoryHub';
-import { IntelligenceHub } from './components/IntelligenceHub';
-import { LedgerCrmHub } from './components/LedgerCrmHub';
-import { DeliveryDashboard } from './components/DeliveryDashboard';
-import { AlertsPanel } from './components/AlertsPanel';
-import { DeliveryPortal } from './components/DeliveryPortal';
-import { LandingPage } from './components/LandingPage';
-import { AdminLogin, type AdminProfile } from './components/AdminLogin';
+import type { AdminProfile } from './components/AdminLogin';
+
+const OwnerDashboard = lazy(() =>
+  import('./components/OwnerDashboard').then((m) => ({ default: m.OwnerDashboard }))
+);
+const RevenuePage = lazy(() =>
+  import('./components/RevenuePage').then((m) => ({ default: m.RevenuePage }))
+);
+const InventoryHub = lazy(() =>
+  import('./components/InventoryHub').then((m) => ({ default: m.InventoryHub }))
+);
+const IntelligenceHub = lazy(() =>
+  import('./components/IntelligenceHub').then((m) => ({ default: m.IntelligenceHub }))
+);
+const LedgerCrmHub = lazy(() =>
+  import('./components/LedgerCrmHub').then((m) => ({ default: m.LedgerCrmHub }))
+);
+const DeliveryDashboard = lazy(() =>
+  import('./components/DeliveryDashboard').then((m) => ({ default: m.DeliveryDashboard }))
+);
+const AlertsPanel = lazy(() =>
+  import('./components/AlertsPanel').then((m) => ({ default: m.AlertsPanel }))
+);
+const ChatbotEditorPanel = lazy(() =>
+  import('./components/ChatbotEditorPanel').then((m) => ({ default: m.ChatbotEditorPanel }))
+);
+const DeliveryPortal = lazy(() =>
+  import('./components/DeliveryPortal').then((m) => ({ default: m.DeliveryPortal }))
+);
+const LandingPage = lazy(() =>
+  import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const AdminLogin = lazy(() =>
+  import('./components/AdminLogin').then((m) => ({ default: m.AdminLogin }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="delivery-auth-shell">
+      <div className="glass-panel-strong delivery-auth-card" style={{ textAlign: 'center', padding: 36 }}>
+        <div style={{ fontSize: 14.5, color: 'var(--text-secondary)' }}>Loading...</div>
+      </div>
+    </div>
+  );
+}
 
 const ADMIN_TOKEN_KEY = 'waters_admin_token';
 
@@ -43,7 +78,11 @@ export default function App() {
   const normalized = pathname.toLowerCase();
 
   if (normalized.startsWith('/delivery')) {
-    return <DeliveryPortal onNavigateRoute={navigateRoute} />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <DeliveryPortal onNavigateRoute={navigateRoute} />
+      </Suspense>
+    );
   }
 
   // Strictly accessible via /admin URL only
@@ -52,7 +91,11 @@ export default function App() {
   }
 
   // Default homepage (/): Public customer & business storefront
-  return <LandingPage onNavigateRoute={navigateRoute} />;
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <LandingPage onNavigateRoute={navigateRoute} />
+    </Suspense>
+  );
 }
 
 function AdminGate({ onNavigateRoute }: { onNavigateRoute: (path: string) => void }) {
@@ -120,11 +163,13 @@ function AdminGate({ onNavigateRoute }: { onNavigateRoute: (path: string) => voi
 
   if (!admin) {
     return (
-      <AdminLogin
-        configured={configured}
-        onAuthenticated={handleAuthenticated}
-        onBackHome={() => onNavigateRoute('/')}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <AdminLogin
+          configured={configured}
+          onAuthenticated={handleAuthenticated}
+          onBackHome={() => onNavigateRoute('/')}
+        />
+      </Suspense>
     );
   }
 
@@ -201,30 +246,35 @@ function OwnerApp({
       />
 
       <main className="page-container">
-        <div key={activeTab} className="apple-view-fade">
-          {activeTab === 'owner' && (
-            <OwnerDashboard
-              initialSubTab={subTab}
-              onNotify={notify}
-              onStatsUpdated={handleStatsUpdated}
-              onOpenClusterDispatch={() => handleNavigate({ tab: 'intelligence', subTab: 'clusters' })}
-            />
-          )}
-          {activeTab === 'revenue' && <RevenuePage initialPeriod={subTab} onNotify={notify} />}
-          {activeTab === 'inventory' && (
-            <InventoryHub initialSubTab={subTab} onNotify={notify} />
-          )}
-          {activeTab === 'intelligence' && (
-            <IntelligenceHub initialSubTab={subTab} onNotify={notify} />
-          )}
-          {activeTab === 'ledger' && (
-            <LedgerCrmHub initialSubTab={subTab} onNotify={notify} />
-          )}
-          {activeTab === 'delivery' && <DeliveryDashboard initialSubTab={subTab} onNotify={notify} />}
-          {activeTab === 'alerts' && (
-            <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />
-          )}
-        </div>
+        <Suspense fallback={<RouteFallback />}>
+          <div key={activeTab} className="apple-view-fade">
+            {activeTab === 'owner' && (
+              <OwnerDashboard
+                initialSubTab={subTab}
+                onNotify={notify}
+                onStatsUpdated={handleStatsUpdated}
+                onOpenClusterDispatch={() => handleNavigate({ tab: 'intelligence', subTab: 'clusters' })}
+              />
+            )}
+            {activeTab === 'revenue' && <RevenuePage initialPeriod={subTab} onNotify={notify} />}
+            {activeTab === 'inventory' && (
+              <InventoryHub initialSubTab={subTab} onNotify={notify} />
+            )}
+            {activeTab === 'intelligence' && (
+              <IntelligenceHub initialSubTab={subTab} onNotify={notify} />
+            )}
+            {activeTab === 'ledger' && (
+              <LedgerCrmHub initialSubTab={subTab} onNotify={notify} />
+            )}
+            {activeTab === 'delivery' && <DeliveryDashboard initialSubTab={subTab} onNotify={notify} />}
+            {activeTab === 'alerts' && (
+              <AlertsPanel onNotify={notify} onAlertsChanged={refreshAlertBadge} />
+            )}
+            {activeTab === 'chatbot' && (
+              <ChatbotEditorPanel initialSubTab={subTab} onNotify={notify} />
+            )}
+          </div>
+        </Suspense>
       </main>
 
       {toast && (

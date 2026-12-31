@@ -217,6 +217,23 @@ export function DeliveryDashboard({
     }
   };
 
+  const handleSaveReturnedCans = async (order: Order) => {
+    const val = Math.max(0, Math.floor(Number(emptyCansDraft[order.id] ?? order.empty_cans_returned ?? 0)));
+    setUpdatingId(order.id);
+    try {
+      const res = await api.updateOrderEmptyReturns(order.id, val);
+      onNotify(
+        `${order.order_code}: Saved ${res.empty_cans_returned} empty 20L cans returned & notified customer on WhatsApp!`
+      );
+      await loadOrders(true);
+      if (!lockedAgent) await loadAgents();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const handlePaymentUpdate = async (
     order: Order,
     paymentStatus: 'paid' | 'pending',
@@ -1187,6 +1204,43 @@ export function DeliveryDashboard({
                           ? `Delivered · ${order.empty_cans_returned} empties returned · ₹${order.cash_collected || 0} cash`
                           : `Not Delivered (${order.failure_reason || 'Missed'})`}
                       </div>
+
+                      {isDelivered && /\b20\s*l\b/i.test(order.can_size || '') && (
+                        <div className="glass-card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            ♻️ 20L Empty Cans Returned
+                          </div>
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <input
+                              type="number"
+                              min={0}
+                              max={5000}
+                              className="glass-input"
+                              style={{ flex: 1, minWidth: 80 }}
+                              aria-label="20L Empty Cans Returned"
+                              value={emptyCansDraft[order.id] ?? order.empty_cans_returned ?? 0}
+                              onChange={(e) =>
+                                setEmptyCansDraft((p) => ({
+                                  ...p,
+                                  [order.id]: Math.max(0, Number(e.target.value)),
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{ whiteSpace: 'nowrap' }}
+                              disabled={updatingId === order.id}
+                              onClick={() => handleSaveReturnedCans(order)}
+                            >
+                              {updatingId === order.id ? 'Saving...' : 'Save & Notify'}
+                            </button>
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                            Updates customer ledger & sends a WhatsApp confirmation with the returned count.
+                          </div>
+                        </div>
+                      )}
 
                       {isFailed &&
                         !(order.failure_reason && order.failure_reason.toLowerCase().startsWith('rescheduled to ')) && (

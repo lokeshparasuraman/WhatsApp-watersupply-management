@@ -31,7 +31,7 @@ import { SlidingPillTabs } from './SlidingPillTabs';
 import { AppleSelect } from './AppleSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
-type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'cancelled' | 'unassigned' | 'assigned' | 'postponed';
+type OwnerSegment = 'active' | 'all' | 'home' | 'commercial' | 'delivered' | 'cancelled' | 'unassigned' | 'assigned' | 'postponed';
 
 interface OwnerDashboardProps {
   initialSubTab?: string;
@@ -105,13 +105,15 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
         ? 'unassigned'
         : assignedOnly
           ? 'assigned'
-          : statusFilter === 'cancelled'
-            ? 'cancelled'
-            : typeFilter === 'home'
-              ? 'home'
-              : typeFilter === 'commercial'
-                ? 'commercial'
-                : 'all';
+          : statusFilter === 'delivered'
+            ? 'delivered'
+            : statusFilter === 'cancelled'
+              ? 'cancelled'
+              : typeFilter === 'home'
+                ? 'home'
+                : typeFilter === 'commercial'
+                  ? 'commercial'
+                  : 'all';
 
   const handleSegmentChange = (seg: OwnerSegment) => {
     setPage(1);
@@ -119,7 +121,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     setActiveOnly(seg === 'active');
     setUnassignedOnly(seg === 'unassigned');
     setAssignedOnly(seg === 'assigned');
-    setStatusFilter(seg === 'cancelled' ? 'cancelled' : '');
+    setStatusFilter(seg === 'cancelled' ? 'cancelled' : seg === 'delivered' ? 'delivered' : '');
     setTypeFilter(seg === 'home' ? 'home' : seg === 'commercial' ? 'commercial' : '');
   };
 
@@ -127,7 +129,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
     if (!initialSubTab) return;
     if (initialSubTab === 'phone_desk') {
       setStaffOrderOpen(true);
-    } else if (['active', 'all', 'home', 'commercial', 'cancelled', 'unassigned', 'assigned'].includes(initialSubTab)) {
+    } else if (['active', 'all', 'home', 'commercial', 'delivered', 'cancelled', 'unassigned', 'assigned', 'postponed'].includes(initialSubTab)) {
       handleSegmentChange(initialSubTab as OwnerSegment);
     }
   }, [initialSubTab]);
@@ -414,7 +416,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
 
       {/* Clickable KPI Summary Cards — Tap any card to filter immediately */}
       {stats && (
-        <div className="kpi-grid">
+        <div className="kpi-grid kpi-grid-orders">
           <button
             type="button"
             className="glass-card kpi-card kpi-card-interactive"
@@ -484,14 +486,8 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
           <button
             type="button"
             className="glass-card kpi-card kpi-card-interactive"
-            data-active={statusFilter === 'delivered'}
-            onClick={() => {
-              setPage(1);
-              setActiveOnly(false);
-              setUnassignedOnly(false);
-              setTypeFilter('');
-              setStatusFilter('delivered');
-            }}
+            data-active={activeSegment === 'delivered'}
+            onClick={() => handleSegmentChange('delivered')}
           >
             <span className="kpi-label">
               Delivered <CheckCircle2 size={15} color="var(--accent-mint)" />
@@ -535,6 +531,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
             { id: 'postponed', label: 'Postponed' },
             { id: 'home', label: 'Home' },
             { id: 'commercial', label: 'Commercial' },
+            { id: 'delivered', label: 'Delivered', badge: stats ? Number(stats.delivered || 0) : 0 },
             { id: 'cancelled', label: 'Cancelled', badge: stats ? Number(stats.cancelledOrders || 0) : 0 },
           ]}
         />
@@ -683,29 +680,7 @@ export function OwnerDashboard({ initialSubTab, onNotify, onStatsUpdated, onOpen
                           <span className={`pill pill-${order.order_type}`}>
                             {order.order_type === 'commercial' ? 'Commercial' : 'Home'}
                           </span>
-                          <span
-                            className="pill"
-                            style={{
-                              fontSize: 10.5,
-                              padding: '2px 7px',
-                              background:
-                                order.order_source === 'whatsapp'
-                                  ? 'rgba(22, 163, 74, 0.14)'
-                                  : order.order_source === 'phone'
-                                    ? 'rgba(217, 119, 6, 0.14)'
-                                    : order.order_source === 'subscription'
-                                      ? 'rgba(88, 86, 214, 0.14)'
-                                      : 'rgba(0, 113, 227, 0.12)',
-                              color:
-                                order.order_source === 'whatsapp'
-                                  ? '#15803d'
-                                  : order.order_source === 'phone'
-                                    ? '#b45309'
-                                    : order.order_source === 'subscription'
-                                      ? '#4338ca'
-                                      : '#0071e3',
-                            }}
-                          >
+                          <span className={`pill pill-source pill-source-${order.order_source || 'website'}`}>
                             {order.order_source === 'whatsapp'
                               ? 'WhatsApp'
                               : order.order_source === 'phone'

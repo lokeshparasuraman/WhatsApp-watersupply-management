@@ -435,6 +435,34 @@ public static class PostgresSchemaInitializer
             ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0;
             ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS login_locked_until TIMESTAMPTZ;
 
+            -- Dual Live GPS tracking (Delivery Partner Phone GPS + Vehicle Hardware GPS)
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS current_lat DOUBLE PRECISION;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS current_lng DOUBLE PRECISION;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS location_updated_at TIMESTAMPTZ;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS location_source TEXT;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS location_speed_kmh DOUBLE PRECISION;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS location_heading DOUBLE PRECISION;
+            ALTER TABLE delivery_agents ADD COLUMN IF NOT EXISTS vehicle_gps_device_id TEXT;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_vehicle_gps_device
+                ON delivery_agents(vehicle_gps_device_id)
+                WHERE vehicle_gps_device_id IS NOT NULL AND TRIM(vehicle_gps_device_id) <> '';
+
+            -- Admin-editable WhatsApp Chatbot Menu & Copy Configuration (singleton row id = 1)
+            CREATE TABLE IF NOT EXISTS chatbot_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                brand_name TEXT NOT NULL DEFAULT 'SREE SHAKTHI WATERS',
+                brand_tagline TEXT NOT NULL DEFAULT 'Fresh Packaged Drinking Water · Doorstep Delivery',
+                track_url TEXT NOT NULL DEFAULT '',
+                main_menu_header TEXT NOT NULL DEFAULT '',
+                main_menu_footer TEXT NOT NULL DEFAULT '',
+                main_menu_options_json TEXT NOT NULL DEFAULT '[]',
+                can_sizes_json TEXT NOT NULL DEFAULT '[]',
+                time_slots_json TEXT NOT NULL DEFAULT '[]',
+                payment_modes_json TEXT NOT NULL DEFAULT '[]',
+                prompts_json TEXT NOT NULL DEFAULT '{}',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
             -- Seed default depot start point idempotently
             INSERT INTO depot_settings (id, name, address, pincode, lat, lng, shift_start_hour, avg_speed_kmh, stop_service_mins, vehicle_capacity_cans)
             VALUES (1, 'Central Water Depot', 'Main Hub', '560038', 12.9784, 77.6408, 9, 22, 6, 40)

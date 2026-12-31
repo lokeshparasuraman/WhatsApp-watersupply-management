@@ -10,6 +10,7 @@ public interface IRealtimeNotifier
     Task NotifyAlertChangedAsync(string action, long? alertId = null, string? status = null);
     Task NotifyWhatsAppMessageAsync(string phone, string direction, string messageType, string? orderCode = null);
     Task NotifyDataUpdatedAsync(string scope);
+    Task NotifyLocationUpdatedAsync(long agentId, string agentName, string? vehicleInfo, double lat, double lng, string source, double? speedKmh, double? heading, string updatedAt, IEnumerable<string>? orderCodes = null);
 }
 
 public sealed class RealtimeNotifier : IRealtimeNotifier
@@ -117,6 +118,63 @@ public sealed class RealtimeNotifier : IRealtimeNotifier
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Realtime DataUpdated broadcast failed.");
+        }
+    }
+
+    public async Task NotifyLocationUpdatedAsync(
+        long agentId,
+        string agentName,
+        string? vehicleInfo,
+        double lat,
+        double lng,
+        string source,
+        double? speedKmh,
+        double? heading,
+        string updatedAt,
+        IEnumerable<string>? orderCodes = null)
+    {
+        var payload = new
+        {
+            agentId,
+            agentName,
+            vehicleInfo,
+            lat,
+            lng,
+            source,
+            speedKmh,
+            heading,
+            updatedAt,
+        };
+
+        try
+        {
+            await _hub.Clients.Group(WatersHub.DashboardGroup).SendAsync("LocationUpdated", payload);
+            await _hub.Clients.Group($"agent:{agentId}").SendAsync("LocationUpdated", payload);
+
+            if (orderCodes is not null)
+            {
+                foreach (var code in orderCodes)
+                {
+                    if (!string.IsNullOrWhiteSpace(code))
+                    {
+                        var norm = code.Trim().ToUpperInvariant();
+                        await _hub.Clients.Group($"track:{norm}").SendAsync("LocationUpdated", new
+                        {
+                            orderCode = norm,
+                            lat,
+                            lng,
+                            source,
+                            speedKmh,
+                            heading,
+                            updatedAt,
+                        });
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Realtime LocationUpdated broadcast failed.");
         }
     }
 }

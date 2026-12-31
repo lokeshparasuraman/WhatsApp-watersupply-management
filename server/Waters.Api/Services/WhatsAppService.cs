@@ -105,51 +105,65 @@ public sealed class WhatsAppService : IWhatsAppService
 
     public async Task SendOrderStatusNotificationAsync(OrderNotificationContext order)
     {
+        var trackUrl = (GetSetting("WAM_GATEWAY_WEBSITE", "Wamithra:Website") ?? "https://pure.v4vs.com").TrimEnd('/') + "/#track";
         var agentLine = !string.IsNullOrWhiteSpace(order.AgentName)
-            ? $"\nDelivery Partner: {order.AgentName}{(!string.IsNullOrWhiteSpace(order.AgentPhone) ? $" ({order.AgentPhone})" : string.Empty)}"
+            ? $"\n🚚 *Partner:* {order.AgentName}{(!string.IsNullOrWhiteSpace(order.AgentPhone) ? $" · {order.AgentPhone}" : string.Empty)}"
             : string.Empty;
         var etaLine = !string.IsNullOrWhiteSpace(order.EtaTime)
-            ? $"\nEstimated Arrival (ETA): {order.EtaTime}"
+            ? $"\n⏱️ *ETA:* {order.EtaTime}"
             : string.Empty;
         var amountLine = order.TotalAmount is > 0
-            ? $"\nTotal: ₹{order.TotalAmount} ({(order.PaymentMode ?? "cod").ToUpperInvariant()})"
+            ? $"\n💰 *Total:* ₹{order.TotalAmount} ({(order.PaymentMode ?? "cod").ToUpperInvariant()})"
             : string.Empty;
         var invoiceLine = !string.IsNullOrWhiteSpace(order.InvoiceNumber)
-            ? $"\nInvoice: {order.InvoiceNumber}"
+            ? $"\n🧾 *Invoice:* {order.InvoiceNumber}"
             : string.Empty;
         var emptyLine = order.EmptyCansReturned is > 0
-            ? $"\nEmpty Cans Returned: {order.EmptyCansReturned}"
+            ? $"\n♻️ *Empty Cans Returned:* {order.EmptyCansReturned}"
             : string.Empty;
 
         var body = order.Status switch
         {
             OrderStatuses.OrderMade =>
-                $"Sree Shakthi — Order Confirmed ({order.OrderCode})\n" +
-                $"Hi {order.CustomerName}, your order for {order.CanCount} × {order.CanSize} is confirmed.{amountLine}\n" +
-                $"Slot: {order.PreferredDate} ({order.PreferredTime}).\n" +
-                $"We will notify you right here in WhatsApp as it moves.",
+                $"✅ *ORDER CONFIRMED — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*! Your order is locked in.\n\n" +
+                $"📦 *Items:* {order.CanCount} × {order.CanSize}{amountLine}\n" +
+                $"📅 *Slot:* {order.PreferredDate} · {order.PreferredTime}\n\n" +
+                $"📍 *Live Tracking:*\n{trackUrl}\n\n" +
+                $"_Reply *3* to track · *REPEAT* next time · *MENU* for options_",
             OrderStatuses.Picked =>
-                $"Order Picked Up — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, your {order.CanCount} × {order.CanSize} order has been loaded at the Sree Shakthi hub.{agentLine}",
+                $"📦 *ORDER PICKED UP — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, your *{order.CanCount} × {order.CanSize}* order has been loaded at our hub.{agentLine}\n\n" +
+                $"📍 *Track Live:* {trackUrl}",
             OrderStatuses.InTransit =>
-                $"Order In Transit — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, your water cans ({order.CanCount} × {order.CanSize}) are on the way to your area.{agentLine}{etaLine}",
+                $"🚚 *ON THE WAY — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, your *{order.CanCount} × {order.CanSize}* water cans are in transit!{agentLine}{etaLine}\n\n" +
+                $"🗺️ *Live Vehicle / Partner GPS:*\n{trackUrl}",
             OrderStatuses.OutForDelivery =>
-                $"Out for Delivery — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, your delivery partner is heading to your doorstep with {order.CanCount} × {order.CanSize}!{agentLine}{etaLine}",
+                $"🏠 *OUT FOR DELIVERY — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, our delivery partner is heading to your doorstep with *{order.CanCount} × {order.CanSize}*!{agentLine}{etaLine}\n\n" +
+                $"🗺️ *Watch Live on Map:*\n{trackUrl}",
             OrderStatuses.Delivered =>
-                $"Delivered & Invoice — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, your {order.CanCount} × {order.CanSize} water cans have been delivered.{emptyLine}{amountLine}{invoiceLine}\n" +
-                $"Thank you for choosing Sree Shakthi! Reply \"Repeat\" anytime to reorder in 1 tap.",
+                $"🎉 *DELIVERED — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, your *{order.CanCount} × {order.CanSize}* order has been delivered!{emptyLine}{amountLine}{invoiceLine}\n\n" +
+                $"Thank you for choosing *Sree Shakthi Waters* 💧\n" +
+                $"_Reply *REPEAT* to reorder in 1 tap · *MENU* for options_",
             OrderStatuses.Failed =>
-                $"Delivery Attempt Missed — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, we could not complete delivery today.{(!string.IsNullOrWhiteSpace(order.FailureReason) ? $"\nReason: {order.FailureReason}" : string.Empty)}\n" +
-                $"Reply \"Menu\" or \"4\" to reschedule your slot.",
+                $"⚠️ *DELIVERY MISSED — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, we couldn't complete delivery today.{(!string.IsNullOrWhiteSpace(order.FailureReason) ? $"\n📝 *Reason:* {order.FailureReason}" : string.Empty)}\n\n" +
+                $"_Reply *4* to message support or *MENU* to reschedule._",
             OrderStatuses.Cancelled =>
-                $"Order Cancelled — {order.OrderCode}\n" +
-                $"Hi {order.CustomerName}, your order ({order.CanCount} × {order.CanSize}) has been cancelled.{(!string.IsNullOrWhiteSpace(order.FailureReason) ? $"\nNote: {order.FailureReason}" : string.Empty)}\n" +
-                $"Reply \"Menu\" anytime to place a new Home or Commercial order.",
-            _ => $"Order Update — {order.OrderCode}: {order.Status}",
+                $"❌ *ORDER CANCELLED — {order.OrderCode}*\n" +
+                $"━━━━━━━━━━━━━━━━━━\n" +
+                $"Hi *{order.CustomerName}*, your order (*{order.CanCount} × {order.CanSize}*) has been cancelled.{(!string.IsNullOrWhiteSpace(order.FailureReason) ? $"\n📝 *Note:* {order.FailureReason}" : string.Empty)}\n\n" +
+                $"_Reply *1* to book a new Home Order · *MENU* for all options_",
+            _ => $"💧 *Order Update — {order.OrderCode}:* {order.Status}",
         };
 
         await SendWhatsAppMessageAsync(new SendWhatsAppOptions

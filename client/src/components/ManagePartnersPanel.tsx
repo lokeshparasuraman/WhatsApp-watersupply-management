@@ -12,6 +12,11 @@ interface ManagedAgent {
   areas: string[];
   pincodes: string[];
   vehicle_info: string;
+  vehicle_gps_device_id?: string | null;
+  current_lat?: number | null;
+  current_lng?: number | null;
+  location_source?: string | null;
+  location_updated_at?: string | null;
   active: number;
   has_password: boolean;
   pending_active: number;
@@ -35,6 +40,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
   const [editVehicle, setEditVehicle] = useState('');
   const [editAreas, setEditAreas] = useState('');
   const [editPins, setEditPins] = useState('');
+  const [editGpsDevice, setEditGpsDevice] = useState('');
   const [editBusy, setEditBusy] = useState(false);
 
   useScrollLock(editing !== null);
@@ -46,6 +52,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
     setEditVehicle(p.vehicle_info);
     setEditAreas(p.areas.join(', '));
     setEditPins(p.pincodes.join(', '));
+    setEditGpsDevice(p.vehicle_gps_device_id || '');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -62,6 +69,7 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
         name: editName.trim(),
         phone: `+91${digits}`,
         vehicleInfo: editVehicle.trim() || 'Delivery Van',
+        vehicleGpsDeviceId: editGpsDevice.trim() || undefined,
         areas: editAreas.split(',').map((s) => s.trim()).filter(Boolean),
         pincodes: editPins.split(',').map((s) => s.trim()).filter((s) => /^\d{6}$/.test(s)),
       });
@@ -248,6 +256,11 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 </td>
                 <td>
                   <div style={{ fontSize: 13, fontWeight: 500 }}>{p.vehicle_info}</div>
+                  {p.vehicle_gps_device_id && (
+                    <div style={{ fontSize: 11, color: '#0284c7', fontWeight: 600, marginTop: 2 }}>
+                      GPS ID: {p.vehicle_gps_device_id}
+                    </div>
+                  )}
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
                     {p.areas.length > 0 ? p.areas.join(', ') : 'All areas'}
                     {p.pincodes.length > 0 ? ` (${p.pincodes.join(', ')})` : ''}
@@ -434,6 +447,15 @@ export function ManagePartnersPanel({ onNotify }: { onNotify: (msg: string) => v
                 <div className="field-group">
                   <label className="field-label">Pincodes (comma-separated)</label>
                   <input className="glass-input" value={editPins} onChange={(e) => setEditPins(e.target.value)} placeholder="560038, 560034" />
+                </div>
+                <div className="field-group">
+                  <label className="field-label">Vehicle GPS Device ID / IMEI (optional)</label>
+                  <input
+                    className="glass-input"
+                    value={editGpsDevice}
+                    onChange={(e) => setEditGpsDevice(e.target.value)}
+                    placeholder="e.g. GPS-VAN-01 or IMEI"
+                  />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
                   <button type="button" className="btn btn-glass btn-sm" onClick={() => setEditing(null)}>

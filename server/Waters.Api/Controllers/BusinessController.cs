@@ -12,15 +12,18 @@ public sealed class BusinessController : ControllerBase
     private readonly IWatersRepository _repo;
     private readonly RouteOptimizerService _routeOptimizer;
     private readonly IWhatsAppService _whatsApp;
+    private readonly IRealtimeNotifier _realtime;
 
     public BusinessController(
         IWatersRepository repo,
         RouteOptimizerService routeOptimizer,
-        IWhatsAppService whatsApp)
+        IWhatsAppService whatsApp,
+        IRealtimeNotifier realtime)
     {
         _repo = repo;
         _routeOptimizer = routeOptimizer;
         _whatsApp = whatsApp;
+        _realtime = realtime;
     }
 
     // --- Customers & Can/Deposit Ledger ---
@@ -248,6 +251,11 @@ public sealed class BusinessController : ControllerBase
             var nextDate = baseDate.AddDays(stepDays).ToString("yyyy-MM-dd");
             await _repo.AdvanceSubscriptionDateAsync(s.Id, nextDate);
             created++;
+        }
+
+        if (created > 0)
+        {
+            await _realtime.NotifyOrderChangedAsync("subscription_batch_created");
         }
 
         return Ok(new { createdOrders = created });

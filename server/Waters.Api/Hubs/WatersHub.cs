@@ -36,4 +36,20 @@ public sealed class WatersHub : Hub
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"wa:{phone.Trim()}");
         }
     }
+
+    public async Task JoinTrackChannel(string orderCode)
+    {
+        if (!string.IsNullOrWhiteSpace(orderCode))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"track:{orderCode.Trim().ToUpperInvariant()}");
+        }
+    }
+
+    public async Task LeaveTrackChannel(string orderCode)
+    {
+        if (!string.IsNullOrWhiteSpace(orderCode))
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"track:{orderCode.Trim().ToUpperInvariant()}");
+        }
+    }
 }

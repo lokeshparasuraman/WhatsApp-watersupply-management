@@ -42,6 +42,7 @@ public sealed class AgentsController : ControllerBase
         public string? Name { get; set; }
         public string? Phone { get; set; }
         public string? VehicleInfo { get; set; }
+        public string? VehicleGpsDeviceId { get; set; }
         public List<string>? Areas { get; set; }
         public List<string>? Pincodes { get; set; }
         public string? Password { get; set; }
@@ -195,7 +196,8 @@ public sealed class AgentsController : ControllerBase
             SELECT a.id, a.name, a.phone, a.areas, a.pincodes, a.vehicle_info, a.active,
                    (a.password_hash IS NOT NULL AND TRIM(a.password_hash) <> '') AS has_password,
                    COALESCE((SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.status IN ('order_made','picked','in_transit','out_for_delivery')), 0) AS pending_active,
-                   COALESCE((SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.status = 'delivered'), 0) AS total_delivered
+                   COALESCE((SELECT COUNT(*) FROM orders o WHERE o.assigned_agent_id = a.id AND o.status = 'delivered'), 0) AS total_delivered,
+                   a.vehicle_gps_device_id, a.current_lat, a.current_lng, a.location_source, a.location_updated_at
             FROM delivery_agents a
             ORDER BY a.active DESC, a.id DESC
             """, conn);
@@ -218,6 +220,11 @@ public sealed class AgentsController : ControllerBase
                 has_password = reader.GetBoolean(7),
                 pending_active = Convert.ToInt32(reader.GetInt64(8)),
                 total_delivered = Convert.ToInt32(reader.GetInt64(9)),
+                vehicle_gps_device_id = reader.IsDBNull(10) ? null : reader.GetString(10),
+                current_lat = reader.IsDBNull(11) ? (double?)null : reader.GetDouble(11),
+                current_lng = reader.IsDBNull(12) ? (double?)null : reader.GetDouble(12),
+                location_source = reader.IsDBNull(13) ? null : reader.GetString(13),
+                location_updated_at = reader.IsDBNull(14) ? null : reader.GetFieldValue<DateTimeOffset>(14).ToString("O"),
             });
         }
 
@@ -253,8 +260,8 @@ public sealed class AgentsController : ControllerBase
         {
             await using var conn = await _dataSource.OpenConnectionAsync();
             await using var cmd = new NpgsqlCommand("""
-                INSERT INTO delivery_agents (name, phone, areas, pincodes, hub_lat, hub_lng, active, vehicle_info, password_hash)
-                VALUES (@name, @phone, @areas, @pins, @lat, @lng, 1, @vehicle, @pwHash)
+                INSERT INTO delivery_agents (name, phone, areas, pincodes, hub_lat, hub_lng, active, vehicle_info, vehicle_gps_device_id, password_hash)
+                VALUES (@name, @phone, @areas, @pins, @lat, @lng, 1, @vehicle, @gpsDev, @pwHash)
                 RETURNING id
                 """, conn);
             cmd.Parameters.AddWithValue("name", body.Name.Trim());
@@ -264,6 +271,8 @@ public sealed class AgentsController : ControllerBase
             cmd.Parameters.AddWithValue("lat", coords.Lat);
             cmd.Parameters.AddWithValue("lng", coords.Lng);
             cmd.Parameters.AddWithValue("vehicle", vehicle);
+            var gpsDev = string.IsNullOrWhiteSpace(body.VehicleGpsDeviceId) ? null : body.VehicleGpsDeviceId.Trim();
+            cmd.Parameters.AddWithValue("gpsDev", (object?)gpsDev ?? DBNull.Value);
             cmd.Parameters.AddWithValue("pwHash", (object?)passwordHash ?? DBNull.Value);
 
             var id = Convert.ToInt64(await cmd.ExecuteScalarAsync() ?? 0);
@@ -310,7 +319,8 @@ public sealed class AgentsController : ControllerBase
                     pincodes = @pins,
                     hub_lat = @lat,
                     hub_lng = @lng,
-                    vehicle_info = @vehicle
+                    vehicle_info = @vehicle,
+                    vehicle_gps_device_id = @gpsDev
                 WHERE id = @id
                 """, conn);
             cmd.Parameters.AddWithValue("name", body.Name.Trim());
@@ -320,6 +330,8 @@ public sealed class AgentsController : ControllerBase
             cmd.Parameters.AddWithValue("lat", coords.Lat);
             cmd.Parameters.AddWithValue("lng", coords.Lng);
             cmd.Parameters.AddWithValue("vehicle", vehicle);
+            var gpsDev = string.IsNullOrWhiteSpace(body.VehicleGpsDeviceId) ? null : body.VehicleGpsDeviceId.Trim();
+            cmd.Parameters.AddWithValue("gpsDev", (object?)gpsDev ?? DBNull.Value);
             cmd.Parameters.AddWithValue("id", id);
 
             var affected = await cmd.ExecuteNonQueryAsync();

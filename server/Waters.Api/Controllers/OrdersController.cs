@@ -549,6 +549,88 @@ public sealed class OrdersController : ControllerBase
         public double? Amount { get; set; }
     }
 
+    public sealed class UpdateEmptyReturnsRequest
+    {
+        public int EmptyCansReturned { get; set; }
+    }
+
+    /// <summary>
+    /// Allows a delivery partner or admin to record/update returned 20L empty cans after delivery
+    /// and sends a WhatsApp confirmation to the customer with the updated count.
+    /// </summary>
+    [HttpPatch("{id:long}/empty-returns")]
+    public async Task<IActionResult> UpdateEmptyReturns(long id, [FromBody] UpdateEmptyReturnsRequest? body)
+    {
+        if (body is null || body.EmptyCansReturned < 0 || body.EmptyCansReturned > 5000)
+            return BadRequest(new { error = "Please enter a valid number of returned empty cans (0 - 5000)." });
+
+        var order = await _repo.GetOrderByIdAsync(id);
+        if (order is null)
+            return NotFound(new { error = "Order not found." });
+
+        if (order.Status != OrderStatuses.Delivered)
+            return BadRequest(new { error = "Empty can returns can be updated after the order is delivered." });
+
+        var nextReturned = body.EmptyCansReturned;
+        var prevReturned = order.EmptyCansReturned;
+        var delta = nextReturned - prevReturned;
+        var now = DateTimeOffset.UtcNow;
+
+        await _repo.UpdateOrderStatusAsync(
+            id,
+            OrderStatuses.Delivered,
+            now,
+            deliveredAt: null,
+            emptyCansReturned: nextReturned,
+            cashCollected: null,
+            paymentStatus: order.PaymentStatus,
+            failureReason: null);
+
+        var cust = await _repo.GetCustomerByWhatsappAsync(order.WhatsappNumber);
+        if (delta != 0 && cust is not null)
+        {
+            var safeDelta = delta < 0 ? -Math.Min(cust.CansReturnedTotal, Math.Abs(delta)) : delta;
+            if (safeDelta != 0)
+            {
+                await _repo.ApplyOrderDeliveredToCustomerAsync(order.WhatsappNumber, 0, safeDelta, now);
+                cust = await _repo.GetCustomerByWhatsappAsync(order.WhatsappNumber);
+            }
+        }
+
+        await _realtime.NotifyOrderChangedAsync("status_updated", id, order.OrderCode, OrderStatuses.Delivered, order.AssignedAgentId);
+
+        var cansHeldLine = cust is not null
+            ? $"\n📋 *Cans Currently Held:* {cust.CansHeld}"
+            : string.Empty;
+        var waBody =
+            $"♻️ *EMPTY CANS UPDATED — {order.OrderCode}*\n" +
+            $"━━━━━━━━━━━━━━━━━━\n" +
+            $"Hi *{order.CustomerName}*! Your returned empty can count has been updated:\n\n" +
+            $"🧴 *Item:* {order.CanSize}\n" +
+            $"✅ *Empty Cans Returned:* {nextReturned}" +
+            cansHeldLine +
+            "\n\nThank you for returning your cans! 💧\n" +
+            "_Reply *3* to view account summary · *REPEAT* to reorder_";
+
+        _background.Enqueue(_ => _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
+        {
+            To = order.WhatsappNumber,
+            Body = waBody,
+            MessageType = "status_update",
+            OrderCode = order.OrderCode,
+        }));
+
+        return Ok(new
+        {
+            id,
+            order_code = order.OrderCode,
+            empty_cans_returned = nextReturned,
+            cans_held = cust?.CansHeld,
+            whatsappNotified = true,
+            updatedAt = now.ToString("O"),
+        });
+    }
+
     [HttpPatch("{id:long}/payment")]
     public async Task<IActionResult> UpdatePayment(long id, [FromBody] UpdateOrderPaymentRequest? body)
     {

@@ -31,6 +31,7 @@ export default defineConfig({
           'react-vendor': ['react', 'react-dom'],
           'signalr-vendor': ['@microsoft/signalr'],
           'icons-vendor': ['lucide-react'],
+          'leaflet-vendor': ['leaflet'],
         },
       },
     },
@@ -40,7 +41,7 @@ export default defineConfig({
     port: 5000,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:4000',
+        target: 'http://127.0.0.1:4050',
         changeOrigin: true,
         configure: (proxy) => {
           proxy.on('error', (_err, _req, res) => {
@@ -52,14 +53,14 @@ export default defineConfig({
         },
       },
       '/hubs': {
-        target: 'http://127.0.0.1:4000',
+        target: 'http://127.0.0.1:4050',
         changeOrigin: true,
         ws: true,
         configure: (proxy) => {
           proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
             socket.on('error', () => {});
           });
-          proxy.on('open', (proxySocket) => {
+          (proxy as unknown as { on: (event: string, cb: (socket: { on: (e: string, fn: () => void) => void }) => void) => void }).on('open', (proxySocket) => {
             proxySocket.on('error', () => {});
           });
           proxy.on('error', (_err, _req, res) => {

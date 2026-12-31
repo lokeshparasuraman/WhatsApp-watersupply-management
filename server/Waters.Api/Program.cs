@@ -90,6 +90,7 @@ builder.Services.AddSingleton<IRealtimeNotifier, RealtimeNotifier>();
 builder.Services.AddSingleton<IWhatsAppService, WhatsAppService>();
 builder.Services.AddSingleton<AssignmentService>();
 builder.Services.AddSingleton<RouteOptimizerService>();
+builder.Services.AddSingleton<ChatbotSettingsService>();
 builder.Services.AddSingleton<ChatbotService>();
 builder.Services.AddHostedService<AuthCleanupService>();
 

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, Eye, EyeOff, Lock, LogOut, Moon, Phone, ShieldCheck, Sun, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Droplets, Eye, EyeOff, Lock, LogOut, Moon, Phone, Radio, ShieldCheck, Sun, X } from 'lucide-react';
 import { api } from '../api';
 import type { DeliveryAgent } from '../types';
 import { DeliveryDashboard, type DeliveryFilterTab } from './DeliveryDashboard';
@@ -82,6 +82,74 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [gpsSharing, setGpsSharing] = useState(false);
+  const [gpsLastSent, setGpsLastSent] = useState<string | null>(null);
+  const gpsWatchRef = useRef<number | null>(null);
+  const gpsLastPushRef = useRef<number>(0);
+
+  const stopGpsSharing = () => {
+    if (gpsWatchRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(gpsWatchRef.current);
+      gpsWatchRef.current = null;
+    }
+    setGpsSharing(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (gpsWatchRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchRef.current);
+      }
+    };
+  }, []);
+
+  const toggleGpsSharing = () => {
+    if (gpsSharing) {
+      stopGpsSharing();
+      setToast('Live GPS sharing paused.');
+      return;
+    }
+    if (!navigator.geolocation) {
+      setToast('GPS is not supported in this browser.');
+      return;
+    }
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      setToast('Please sign in first to share live GPS.');
+      return;
+    }
+
+    setGpsSharing(true);
+    setToast('Live GPS sharing enabled — customers can track your delivery.');
+    gpsWatchRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - gpsLastPushRef.current < 8000) return;
+        gpsLastPushRef.current = now;
+        const speedKmh = pos.coords.speed != null && pos.coords.speed >= 0
+          ? Math.round(pos.coords.speed * 3.6 * 10) / 10
+          : null;
+        void api
+          .updateMyLocation(token, {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            speedKmh,
+            heading: pos.coords.heading ?? null,
+          })
+          .then(() => {
+            setGpsLastSent(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+          })
+          .catch(() => {
+            // Silent retry on next position update
+          });
+      },
+      (geoErr) => {
+        stopGpsSharing();
+        setToast(geoErr.code === 1 ? 'Location permission denied. Allow GPS to share live location.' : 'Could not acquire GPS signal.');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+  };
 
   useScrollLock(Boolean(agent) && mobileMenuOpen);
 
@@ -147,6 +215,7 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
   };
 
   const handleLogout = async () => {
+    stopGpsSharing();
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (token) {
       await api.logoutAgent(token).catch(() => {});
@@ -358,6 +427,50 @@ export function DeliveryPortal({ onNavigateRoute }: { onNavigateRoute?: (path: s
         </header>
 
         <main className="page-container apple-view-fade">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              marginBottom: 14,
+              padding: '10px 14px',
+              borderRadius: 14,
+              border: `1px solid ${gpsSharing ? 'rgba(16,185,129,0.35)' : 'var(--border-subtle, rgba(148,163,184,0.2))'}`,
+              background: gpsSharing ? 'rgba(16,185,129,0.08)' : 'var(--surface-elevated, rgba(148,163,184,0.06))',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13 }}>
+              <Radio size={16} color={gpsSharing ? '#10b981' : 'var(--text-secondary)'} />
+              <div>
+                <div style={{ fontWeight: 600 }}>
+                  {gpsSharing ? 'Partner GPS is Live' : 'Share Live GPS with Customers'}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  {gpsSharing
+                    ? gpsLastSent
+                      ? `Last updated at ${gpsLastSent}`
+                      : 'Acquiring GPS lock...'
+                    : 'Broadcasts your phone GPS automatically while delivering'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${gpsSharing ? '' : 'btn-primary'}`}
+              style={
+                gpsSharing
+                  ? { background: 'rgba(16,185,129,0.16)', color: '#059669', border: '1px solid rgba(16,185,129,0.4)' }
+                  : undefined
+              }
+              onClick={toggleGpsSharing}
+            >
+              <Radio size={13} />
+              <span>{gpsSharing ? 'Stop GPS' : 'Start Live GPS'}</span>
+            </button>
+          </div>
+
           <DeliveryDashboard
             lockedAgent={agent}
             filterTab={filterTab}

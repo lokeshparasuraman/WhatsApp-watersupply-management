@@ -258,11 +258,77 @@ public sealed class PublicController : ControllerBase
             Search = trimmedCode,
         });
 
+        var agentIds = rows
+            .Where(o => o.AssignedAgentId is > 0)
+            .Select(o => o.AssignedAgentId!.Value)
+            .Distinct()
+            .ToArray();
+
+        var liveByAgent = new Dictionary<long, (double Lat, double Lng, string Source, double? SpeedKmh, double? Heading, string UpdatedAt)>();
+        if (agentIds.Length > 0)
+        {
+            try
+            {
+                await using var conn = await _dataSource.OpenConnectionAsync();
+                await using var gpsCmd = new NpgsqlCommand("""
+                    SELECT id, current_lat, current_lng, location_source, location_speed_kmh, location_heading, location_updated_at
+                    FROM delivery_agents
+                    WHERE id = ANY(@ids)
+                      AND current_lat IS NOT NULL
+                      AND current_lng IS NOT NULL
+                      AND location_updated_at IS NOT NULL
+                    """, conn);
+                gpsCmd.Parameters.AddWithValue("ids", agentIds);
+                await using var reader = await gpsCmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    liveByAgent[reader.GetInt64(0)] = (
+                        reader.GetDouble(1),
+                        reader.GetDouble(2),
+                        reader.IsDBNull(3) ? "partner_gps" : reader.GetString(3),
+                        reader.IsDBNull(4) ? null : reader.GetDouble(4),
+                        reader.IsDBNull(5) ? null : reader.GetDouble(5),
+                        reader.GetFieldValue<DateTimeOffset>(6).ToString("O")
+                    );
+                }
+            }
+            catch
+            {
+                // Graceful fallback if GPS columns not yet populated
+            }
+        }
+
         var sanitized = rows.Select(o =>
         {
             var partnerFirstName = string.IsNullOrWhiteSpace(o.AgentName)
                 ? null
                 : o.AgentName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+
+            object? liveLocation = null;
+            var isLiveEligible = o.Status is OrderStatuses.Picked or OrderStatuses.InTransit or OrderStatuses.OutForDelivery or OrderStatuses.OrderMade;
+            if (isLiveEligible && o.AssignedAgentId is > 0 && liveByAgent.TryGetValue(o.AssignedAgentId.Value, out var gps))
+            {
+                double? distanceKm = null;
+                int? etaMins = null;
+                if (o.Lat.HasValue && o.Lng.HasValue)
+                {
+                    distanceKm = Math.Round(GeoHelper.HaversineDistanceKm(gps.Lat, gps.Lng, o.Lat.Value, o.Lng.Value), 2);
+                    var speed = gps.SpeedKmh is > 5 ? gps.SpeedKmh.Value : 24.0;
+                    etaMins = Math.Max(2, (int)Math.Ceiling((distanceKm.Value / speed) * 60.0));
+                }
+
+                liveLocation = new
+                {
+                    lat = gps.Lat,
+                    lng = gps.Lng,
+                    source = gps.Source,
+                    speed_kmh = gps.SpeedKmh,
+                    heading = gps.Heading,
+                    updated_at = gps.UpdatedAt,
+                    distance_km = distanceKm,
+                    eta_mins = etaMins,
+                };
+            }
 
             return new
             {
@@ -273,6 +339,8 @@ public sealed class PublicController : ControllerBase
                 can_count = o.CanCount,
                 area_name = o.AreaName,
                 pincode = o.Pincode,
+                dest_lat = o.Lat,
+                dest_lng = o.Lng,
                 preferred_date = o.PreferredDate,
                 preferred_time = o.PreferredTime,
                 eta_time = o.EtaTime,
@@ -282,6 +350,7 @@ public sealed class PublicController : ControllerBase
                 invoice_number = o.InvoiceNumber,
                 partner_name = partnerFirstName,
                 partner_vehicle = o.AgentVehicle,
+                live_location = liveLocation,
                 booked_at = o.BookedAt,
                 updated_at = o.UpdatedAt,
                 delivered_at = o.DeliveredAt,

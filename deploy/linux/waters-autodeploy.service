@@ -1,0 +1,23 @@
+[Unit]
+Description=Waters Auto-Deploy File Watcher
+After=network-online.target waters.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Change User and WorkingDirectory to match your Linux server user & repo path
+User=lokeshp
+WorkingDirectory=/var/www/lokeshp/workspace/pure.v4vs.com/Whatsapp_Water_Booking
+Environment=APP_DIR=/opt/waters
+Environment=ENV_DIR=/etc/waters
+Environment=SERVICE_NAME=waters
+Environment=PORT=5000
+Environment=DEBOUNCE_SECONDS=3
+Environment=SYNC_ENV=false
+ExecStart=/usr/bin/env bash /var/www/lokeshp/workspace/pure.v4vs.com/Whatsapp_Water_Booking/deploy/linux/auto-deploy.sh
+Restart=always
+RestartSec=5
+SyslogIdentifier=waters-autodeploy
+
+[Install]
+WantedBy=multi-user.target

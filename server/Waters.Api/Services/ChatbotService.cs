@@ -65,24 +65,32 @@ public sealed partial class ChatbotService
 
     private readonly IWatersRepository _repo;
     private readonly IWhatsAppService _whatsApp;
+    private readonly IRealtimeNotifier _realtime;
+    private readonly ChatbotSettingsService _settings;
 
-    public ChatbotService(IWatersRepository repo, IWhatsAppService whatsApp)
+    public ChatbotService(
+        IWatersRepository repo,
+        IWhatsAppService whatsApp,
+        IRealtimeNotifier realtime,
+        ChatbotSettingsService settings)
     {
         _repo = repo;
         _whatsApp = whatsApp;
+        _realtime = realtime;
+        _settings = settings;
+    }
+
+    private static string TrackBaseUrl()
+    {
+        var site = Environment.GetEnvironmentVariable("WAM_GATEWAY_WEBSITE")?.Trim();
+        return (string.IsNullOrWhiteSpace(site) ? "https://pure.v4vs.com" : site).TrimEnd('/') + "/#track";
     }
 
     public static string MainMenuText() =>
-        "Welcome to SREE SHAKTHI Packaged Drinking Water\n\n" +
-        "Reply with an option number:\n" +
-        "1. Home Order (Household Water Cans)\n" +
-        "2. Commercial Order (Office / Shop / Bulk)\n" +
-        "3. My Active Orders Right Now\n" +
-        "4. Send a Query / Alert to Support\n" +
-        "5. 1-Tap Repeat Last Order\n" +
-        "6. Start Recurring Subscription\n" +
-        "7. Cancel an Active Order\n\n" +
-        "Type \"Menu\" anytime to restart.";
+        ChatbotSettingsService.BuildMainMenu(ChatbotSettingsService.CreateDefaults());
+
+    private async Task<string> BuildLiveMainMenuAsync() =>
+        ChatbotSettingsService.BuildMainMenu(await _settings.GetAsync());
 
     public async Task<ChatbotReply> HandleIncomingMessageAsync(string from, string rawText, InboundLocation? location = null)
     {
@@ -135,11 +143,18 @@ public sealed partial class ChatbotService
             return new ChatbotReply(repeatRes.Reply, "AWAIT_MENU", repeatRes.CreatedOrderCode);
         }
 
+        // Live GPS Tracking shortcut anywhere
+        if (lower is "track" or "live" or "gps" or "where")
+        {
+            await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
+            return await HandleMenuSelectionAsync(from, "3", "track", new ChatbotDraft());
+        }
+
         // Global reset commands
         if (ResetKeywords.Contains(lower))
         {
             await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
-            var menu = MainMenuText();
+            var menu = await BuildLiveMainMenuAsync();
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = menu });
             return new ChatbotReply(menu, "AWAIT_MENU");
         }
@@ -174,47 +189,60 @@ public sealed partial class ChatbotService
 
     private async Task<ChatbotReply> HandleMenuSelectionAsync(string from, string text, string lower, ChatbotDraft draft)
     {
-        if (text == "1" || lower.Contains("home") || lower.Contains("book"))
+        var cfg = await _settings.GetAsync();
+        var matchedOpt = cfg.MainMenuOptions.FirstOrDefault(o =>
+            o.Enabled && string.Equals(o.Key.Trim(), text.Trim(), StringComparison.OrdinalIgnoreCase));
+        var action = matchedOpt?.Action?.Trim().ToLowerInvariant();
+
+        if (action == "home" || (action is null && (text == "1" || lower.Contains("home") || lower.Contains("book"))))
         {
             draft.OrderType = "home";
             draft.IsSubscription = false;
             await SaveSessionAsync(from, "ASK_NAME", draft);
-            const string reply = "Home Water Can Order\n\nPlease enter your Name:";
+            var reply = cfg.Prompts.AskNameHome;
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
             return new ChatbotReply(reply, "ASK_NAME");
         }
 
-        if (text == "2" || lower.Contains("commercial") || lower.Contains("office") || lower.Contains("bulk"))
+        if (action == "commercial" || (action is null && (text == "2" || lower.Contains("commercial") || lower.Contains("office") || lower.Contains("bulk"))))
         {
             draft.OrderType = "commercial";
             draft.IsSubscription = false;
             await SaveSessionAsync(from, "ASK_NAME", draft);
-            const string reply = "Commercial Water Supply Order\n\nPlease enter the Contact / Manager Name:";
+            var reply = cfg.Prompts.AskNameCommercial;
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
             return new ChatbotReply(reply, "ASK_NAME");
         }
 
-        if (text == "3" || lower.Contains("track") || lower.Contains("active") || lower.Contains("status"))
+        if (action == "track" || (action is null && (text == "3" || lower.Contains("track") || lower.Contains("active") || lower.Contains("status"))))
         {
             var orders = await _repo.GetActiveOrdersByWhatsappAsync(from, 5);
             var cust = await _repo.GetCustomerByWhatsappAsync(from);
             var ledgerLine = cust is not null
-                ? $"\n\nAccount Summary:\nCans Held: {cust.CansHeld} · Deposit: ₹{cust.DepositAmount} · Wallet: ₹{cust.WalletBalance}"
+                ? $"\n\n🧾 *Account Summary*\nCans Held: *{cust.CansHeld}* · Deposit: *₹{cust.DepositAmount}* · Wallet: *₹{cust.WalletBalance}*"
                 : string.Empty;
 
             var body = orders.Count == 0
-                ? $"You have no active orders right now for {from}.\nReply \"1\" for Home Order or \"2\" for Commercial Order."
-                : "Your Active Orders Right Now:\n\n" +
+                ? $"📍 *Live Order Tracking*\n━━━━━━━━━━━━━━━━━━\nYou have no active orders right now for {from}.\n\n👉 Reply *1* for Home Order or *2* for Commercial Order."
+                : "📍 *Your Active Orders & Live GPS*\n━━━━━━━━━━━━━━━━━━\n\n" +
                   string.Join("\n\n", orders.Select(o =>
                   {
                       var label = OrderStatuses.Labels.TryGetValue(o.Status, out var l) ? l : o.Status;
-                      var eta = !string.IsNullOrWhiteSpace(o.EtaTime) ? $" · ETA {o.EtaTime}" : string.Empty;
-                      return $"{o.OrderCode} ({(o.OrderType == "commercial" ? "Commercial" : "Home")})\n" +
-                             $"Items: {o.CanCount} × {o.CanSize}\n" +
-                             $"Status: {label}{eta}\n" +
-                             $"Slot: {o.PreferredDate} · {o.PreferredTime}";
+                      var statusIcon = o.Status switch
+                      {
+                          OrderStatuses.OutForDelivery => "🏠",
+                          OrderStatuses.InTransit => "🚚",
+                          OrderStatuses.Picked => "📦",
+                          _ => "🕒",
+                      };
+                      var eta = !string.IsNullOrWhiteSpace(o.EtaTime) ? $" · ETA *{o.EtaTime}*" : string.Empty;
+                      var partner = !string.IsNullOrWhiteSpace(o.AgentName) ? $"\n🚚 Partner: {o.AgentName}" : string.Empty;
+                      return $"{statusIcon} *{o.OrderCode}* ({(o.OrderType == "commercial" ? "Commercial" : "Home")})\n" +
+                             $"📦 {o.CanCount} × {o.CanSize}\n" +
+                             $"Status: *{label}*{eta}{partner}\n" +
+                             $"📅 {o.PreferredDate} · {o.PreferredTime}";
                   })) +
-                  "\n\nTo cancel an active order, reply \"7\".";
+                  $"\n\n━━━━━━━━━━━━━━━━━━\n🗺️ *Open Live GPS Map:*\n{ChatbotSettingsService.ResolveTrackUrl(cfg)}\n\n_Reply *CANCEL* to cancel · *MENU* for options_";
 
             var reply = body + ledgerLine;
             await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
@@ -222,7 +250,7 @@ public sealed partial class ChatbotService
             return new ChatbotReply(reply, "AWAIT_MENU");
         }
 
-        if (text == "7" || lower.StartsWith("cancel", StringComparison.Ordinal))
+        if (action == "cancel" || (action is null && (text == "7" || lower.StartsWith("cancel", StringComparison.Ordinal))))
         {
             var activeOrders = await _repo.GetActiveOrdersByWhatsappAsync(from, 5);
             if (activeOrders.Count == 0)
@@ -241,6 +269,7 @@ public sealed partial class ChatbotService
                 if (target is not null)
                 {
                     await _repo.CancelOrderAsync(target.Id, "Cancelled by customer in WhatsApp", DateTimeOffset.UtcNow);
+                    await _realtime.NotifyOrderChangedAsync("cancelled", target.Id, target.OrderCode, OrderStatuses.Cancelled, target.AssignedAgentId);
                     var reply = $"Order {target.OrderCode} ({target.CanCount} × {target.CanSize}) has been cancelled.\nReply \"Menu\" anytime.";
                     await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
                     await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
@@ -267,27 +296,27 @@ public sealed partial class ChatbotService
             return new ChatbotReply(listReply, "ASK_CANCEL_CODE");
         }
 
-        if (text == "4" || lower.Contains("query") || lower.Contains("alert") || lower.Contains("help"))
+        if (action == "support" || (action is null && (text == "4" || lower.Contains("query") || lower.Contains("alert") || lower.Contains("help"))))
         {
             await SaveSessionAsync(from, "ASK_QUERY", new ChatbotDraft());
-            const string reply = "Customer Support & Alerts\n\nType your question or issue (include Order ID if applicable). Our owner team will be alerted immediately.";
+            var reply = cfg.Prompts.AskQuery;
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
             return new ChatbotReply(reply, "ASK_QUERY");
         }
 
-        if (text == "5")
+        if (action == "repeat" || (action is null && text == "5"))
         {
             await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
             var res = await RepeatLastOrderAsync(from);
             return new ChatbotReply(res.Reply, "AWAIT_MENU", res.CreatedOrderCode);
         }
 
-        if (text == "6" || lower.Contains("sub"))
+        if (action == "subscription" || (action is null && (text == "6" || lower.Contains("sub"))))
         {
             draft.OrderType = "home";
             draft.IsSubscription = true;
             await SaveSessionAsync(from, "ASK_SUB_FREQ", draft);
-            const string reply = "Recurring Water Subscription\n\nChoose Delivery Frequency:\n1. Daily\n2. Alternate Days\n3. Weekly";
+            var reply = cfg.Prompts.AskSubFreq;
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
             return new ChatbotReply(reply, "ASK_SUB_FREQ");
         }
@@ -307,6 +336,7 @@ public sealed partial class ChatbotService
         }
 
         await _repo.CancelOrderAsync(order.Id, "Cancelled by customer in WhatsApp", DateTimeOffset.UtcNow);
+        await _realtime.NotifyOrderChangedAsync("cancelled", order.Id, order.OrderCode, OrderStatuses.Cancelled, order.AssignedAgentId);
         await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
 
         var reply =
@@ -352,13 +382,14 @@ public sealed partial class ChatbotService
         var orderMatch = OrderCodeRegex().Match(text);
         var lastOrder = await _repo.GetLastOrderByWhatsappAsync(from);
 
-        await _repo.CreateAlertAsync(new CustomerAlertRecord
+        var alertId = await _repo.CreateAlertAsync(new CustomerAlertRecord
         {
             WhatsappNumber = from,
             CustomerName = lastOrder?.CustomerName ?? "WhatsApp Customer",
             OrderCode = orderMatch.Success ? orderMatch.Value.ToUpperInvariant() : lastOrder?.OrderCode,
             Message = text,
         });
+        await _realtime.NotifyAlertChangedAsync("created", alertId, "open");
 
         await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
         const string reply =
@@ -380,7 +411,12 @@ public sealed partial class ChatbotService
         }
         draft.CustomerName = name;
         await SaveSessionAsync(from, "ASK_CONTACT_PHONE", draft);
-        var reply = $"Thanks, {draft.CustomerName}!\n\nEnter Contact Phone Number for delivery (or reply \"same\" to use {from}):";
+        var reply =
+            $"👋 Thanks, *{draft.CustomerName}*!\n" +
+            "━━━━━━━━━━━━━━━━━━\n" +
+            "Step 2/6 · *Delivery Phone Number*\n\n" +
+            $"Enter your 10-digit mobile number for delivery updates\n" +
+            $"👉 _Or reply *SAME* to use {from}_";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_CONTACT_PHONE");
     }
@@ -411,7 +447,8 @@ public sealed partial class ChatbotService
         }
 
         await SaveSessionAsync(from, "ASK_CAN_SIZE", draft);
-        const string reply = "Choose Can Size:\n1. 20L Can (₹45)\n2. 10L Can (₹30)\n3. 5L Jar (₹25)\n4. 1L Case x12 (₹120)";
+        var cfg = await _settings.GetAsync();
+        var reply = ChatbotSettingsService.BuildCanSizeMenu(cfg);
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_CAN_SIZE");
     }
@@ -448,14 +485,17 @@ public sealed partial class ChatbotService
 
     private async Task<ChatbotReply> HandleCanSizeAsync(string from, string text, string lower, ChatbotDraft draft)
     {
-        if (!CanSizes.TryGetValue(text, out var chosen))
-        {
-            chosen = CanSizes.Values.FirstOrDefault(s => s.Contains(lower, StringComparison.OrdinalIgnoreCase));
-        }
+        var cfg = await _settings.GetAsync();
+        var enabledSizes = cfg.CanSizes.Where(c => c.Enabled).ToList();
+        var chosenOpt = enabledSizes.FirstOrDefault(c => string.Equals(c.Key, text.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? enabledSizes.FirstOrDefault(c => c.Name.Contains(lower, StringComparison.OrdinalIgnoreCase));
+        var chosen = chosenOpt?.Name;
+        if (chosen is null && CanSizes.TryGetValue(text, out var fallbackChosen))
+            chosen = fallbackChosen;
 
         if (chosen is null)
         {
-            const string errReply = "Reply 1, 2, 3, or 4:\n1. 20L Can\n2. 10L Can\n3. 5L Jar\n4. 1L Case (12)";
+            var errReply = "Please reply with a valid option:\n\n" + ChatbotSettingsService.BuildCanSizeMenu(cfg);
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = errReply });
             return new ChatbotReply(errReply, "ASK_CAN_SIZE");
         }
@@ -497,8 +537,8 @@ public sealed partial class ChatbotService
 
         await SaveSessionAsync(from, "ASK_ADDRESS", draft);
         var reply = draft.OrderType == "commercial"
-            ? "Please enter the Commercial / Business Delivery Address (or share your WhatsApp Location pin):"
-            : "Please enter your Home Delivery Address (House/Flat No, Street) or share your WhatsApp Location pin:";
+            ? "📍 *Commercial Delivery Address*\n━━━━━━━━━━━━━━━━━━\nType your Office / Business address, *or share your WhatsApp Location pin* 📌"
+            : "📍 *Home Delivery Address*\n━━━━━━━━━━━━━━━━━━\nType your House / Flat No. & Street, *or share your WhatsApp Location pin* 📌";
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_ADDRESS");
     }
@@ -626,33 +666,42 @@ public sealed partial class ChatbotService
 
         draft.PreferredDate = prefDate;
         await SaveSessionAsync(from, "ASK_TIME", draft);
-        const string reply =
-            "Choose Preferred Delivery Time Slot:\n" +
-            "1. 07:00 AM - 09:00 AM\n2. 09:00 AM - 11:00 AM\n3. 11:00 AM - 01:00 PM\n4. 02:00 PM - 04:00 PM\n5. 04:00 PM - 06:00 PM";
+        var cfg = await _settings.GetAsync();
+        var reply = ChatbotSettingsService.BuildTimeSlotMenu(cfg);
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_TIME");
     }
 
     private async Task<ChatbotReply> HandleTimeAsync(string from, string text, ChatbotDraft draft)
     {
-        draft.PreferredTime = TimeSlots.TryGetValue(text, out var slot) ? slot : text;
+        var cfg = await _settings.GetAsync();
+        var matchedSlot = cfg.TimeSlots.FirstOrDefault(t => t.Enabled && string.Equals(t.Key, text.Trim(), StringComparison.OrdinalIgnoreCase));
+        draft.PreferredTime = matchedSlot?.Label ?? (TimeSlots.TryGetValue(text, out var slot) ? slot : text);
         await SaveSessionAsync(from, "ASK_PAYMENT", draft);
-        var total = PricingHelper.GetCanUnitPrice(draft.CanSize ?? "20L Can") * (draft.CanCount ?? 1);
-        var reply =
-            $"Total Amount: ₹{total}\n\n" +
-            "Select Payment Mode:\n" +
-            "1. UPI Payment Link\n" +
-            "2. Cash on Delivery (COD)\n" +
-            "3. Prepaid Wallet";
+        var canName = draft.CanSize ?? "20L Can";
+        var matchedCan = cfg.CanSizes.FirstOrDefault(c => string.Equals(c.Name, canName, StringComparison.OrdinalIgnoreCase));
+        var unitPrice = matchedCan is not null && matchedCan.Price > 0 ? matchedCan.Price : PricingHelper.GetCanUnitPrice(canName);
+        var total = unitPrice * (draft.CanCount ?? 1);
+        var reply = ChatbotSettingsService.BuildPaymentMenu(
+            cfg,
+            canName,
+            draft.CanCount ?? 1,
+            draft.PreferredDate ?? "Today",
+            draft.PreferredTime,
+            total);
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = reply });
         return new ChatbotReply(reply, "ASK_PAYMENT");
     }
 
     private async Task<ChatbotReply> HandlePaymentAsync(string from, string text, string lower, ChatbotDraft draft)
     {
-        var payMode = PaymentModes.TryGetValue(text, out var m)
-            ? m
-            : (lower is "upi" or "cod" or "wallet" ? lower : "cod");
+        var cfg = await _settings.GetAsync();
+        var matchedPay = cfg.PaymentModes.FirstOrDefault(p =>
+            p.Enabled && string.Equals(p.Key.Trim(), text.Trim(), StringComparison.OrdinalIgnoreCase));
+        var payMode = matchedPay?.Value?.ToLowerInvariant()
+            ?? (PaymentModes.TryGetValue(text, out var m)
+                ? m
+                : (lower is "upi" or "cod" or "wallet" ? lower : "cod"));
 
         draft.PaymentMode = payMode;
         var now = DateTimeOffset.UtcNow;
@@ -701,11 +750,13 @@ public sealed partial class ChatbotService
 
             await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
             var subReply =
-                "Subscription Activated!\n\n" +
-                $"Plan: {canCount} × {canSize} ({freq.ToUpperInvariant()})\n" +
-                $"Next Delivery: {nextDate} · {prefTime}\n" +
-                $"Payment: {payMode.ToUpperInvariant()}\n\n" +
-                "Thank you for subscribing to Sree Shakthi!";
+                "🎉 *SUBSCRIPTION ACTIVATED!*\n" +
+                "━━━━━━━━━━━━━━━━━━\n" +
+                $"📦 *Plan:* {canCount} × {canSize} ({freq.ToUpperInvariant()})\n" +
+                $"📅 *First Delivery:* {nextDate} · {prefTime}\n" +
+                $"💳 *Payment:* {payMode.ToUpperInvariant()}\n\n" +
+                "Thank you for subscribing to *Sree Shakthi Waters* 💧\n" +
+                "_Reply *3* to track · *MENU* for options_";
             await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
             {
                 To = from,
@@ -724,7 +775,7 @@ public sealed partial class ChatbotService
         var timeSlot = draft.PreferredTime ?? "09:00 AM - 11:00 AM";
         var nowIso = now.ToString("O");
 
-        var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
+        var (orderId, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
         {
             OrderType = draft.OrderType ?? "home",
             OrderSource = "whatsapp",
@@ -751,6 +802,8 @@ public sealed partial class ChatbotService
             PaymentMode = payMode,
             PaymentStatus = paymentStatus,
         });
+
+        await _realtime.NotifyOrderChangedAsync("created", orderId, orderCode, OrderStatuses.OrderMade);
 
         if (paymentStatus == "paid")
         {
@@ -790,7 +843,7 @@ public sealed partial class ChatbotService
     private async Task<ChatbotReply> SendFallbackMenuAsync(string from)
     {
         await SaveSessionAsync(from, "AWAIT_MENU", new ChatbotDraft());
-        var menu = MainMenuText();
+        var menu = await BuildLiveMainMenuAsync();
         await _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions { To = from, Body = menu });
         return new ChatbotReply(menu, "AWAIT_MENU");
     }
@@ -812,7 +865,7 @@ public sealed partial class ChatbotService
         var payStatus = last.PaymentMode is "wallet" or "upi" ? "paid" : "pending";
         var nowIso = now.ToString("O");
 
-        var (_, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
+        var (repeatOrderId, orderCode) = await _repo.CreateOrderAsync(new OrderRecord
         {
             OrderType = "home",
             OrderSource = "whatsapp",
@@ -837,6 +890,8 @@ public sealed partial class ChatbotService
             PaymentMode = last.PaymentMode,
             PaymentStatus = payStatus,
         });
+
+        await _realtime.NotifyOrderChangedAsync("created", repeatOrderId, orderCode, OrderStatuses.OrderMade);
 
         await _whatsApp.SendOrderStatusNotificationAsync(new OrderNotificationContext
         {

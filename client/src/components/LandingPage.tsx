@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -32,6 +32,10 @@ import { useScrollLock } from '../hooks/useScrollLock';
 import { useTheme } from '../hooks/useTheme';
 import { AppleSelect } from './AppleSelect';
 import { SlidingPillTabs } from './SlidingPillTabs';
+
+const LiveTrackingMap = lazy(() =>
+  import('./LiveTrackingMap').then((m) => ({ default: m.LiveTrackingMap }))
+);
 
 export interface StoreProduct {
   id: string;
@@ -1491,6 +1495,47 @@ export function LandingPage({ onNavigateRoute }: LandingPageProps) {
                             })}
                           </div>
                         )}
+
+                        {ord.status !== 'cancelled' &&
+                          ord.status !== 'failed' &&
+                          ord.status !== 'delivered' &&
+                          ord.live_location && (
+                            <Suspense
+                              fallback={
+                                <div style={{ marginTop: 12, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                                  Loading live GPS map...
+                                </div>
+                              }
+                            >
+                              <LiveTrackingMap
+                                orderCode={ord.order_code}
+                                partnerName={ord.partner_name}
+                                partnerVehicle={ord.partner_vehicle}
+                                destLat={ord.dest_lat ?? null}
+                                destLng={ord.dest_lng ?? null}
+                                initialLocation={ord.live_location}
+                              />
+                            </Suspense>
+                          )}
+
+                        {ord.status !== 'cancelled' &&
+                          ord.status !== 'failed' &&
+                          ord.status !== 'delivered' &&
+                          ord.partner_name &&
+                          !ord.live_location && (
+                            <div
+                              style={{
+                                marginTop: 12,
+                                padding: '9px 12px',
+                                borderRadius: 10,
+                                fontSize: 12.5,
+                                background: 'rgba(148,163,184,0.09)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              Live GPS map will appear automatically once {ord.partner_name} or the delivery vehicle starts transmitting location.
+                            </div>
+                          )}
                       </div>
                     );
                   })

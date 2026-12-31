@@ -231,6 +231,42 @@ export const api = {
     );
   },
 
+  updateOrderEmptyReturns(orderId: number, emptyCansReturned: number) {
+    return request<{
+      id: number;
+      order_code: string;
+      empty_cans_returned: number;
+      cans_held?: number | null;
+      whatsappNotified: boolean;
+    }>(`/api/orders/${orderId}/empty-returns`, {
+      method: 'PATCH',
+      body: JSON.stringify({ emptyCansReturned }),
+    });
+  },
+
+  getChatbotSettings() {
+    return request<{ data: import('./components/ChatbotEditorPanel').ChatbotConfig; previewMainMenu: string }>(
+      '/api/chatbot/settings'
+    );
+  },
+
+  saveChatbotSettings(payload: import('./components/ChatbotEditorPanel').ChatbotConfig) {
+    return request<{ data: import('./components/ChatbotEditorPanel').ChatbotConfig; previewMainMenu: string }>(
+      '/api/chatbot/settings',
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  resetChatbotSettings() {
+    return request<{ data: import('./components/ChatbotEditorPanel').ChatbotConfig; previewMainMenu: string }>(
+      '/api/chatbot/settings/reset',
+      { method: 'POST' }
+    );
+  },
+
   updateOrderPayment(
     orderId: number,
     payload: { paymentStatus: 'paid' | 'pending'; paymentMode?: 'cod' | 'upi' | 'wallet' | 'credit'; amount?: number }
@@ -302,6 +338,11 @@ export const api = {
         areas: string[];
         pincodes: string[];
         vehicle_info: string;
+        vehicle_gps_device_id?: string | null;
+        current_lat?: number | null;
+        current_lng?: number | null;
+        location_source?: string | null;
+        location_updated_at?: string | null;
         active: number;
         has_password: boolean;
         pending_active: number;
@@ -314,6 +355,7 @@ export const api = {
     name: string;
     phone: string;
     vehicleInfo?: string;
+    vehicleGpsDeviceId?: string;
     areas?: string[];
     pincodes?: string[];
     password?: string;
@@ -330,12 +372,27 @@ export const api = {
       name: string;
       phone: string;
       vehicleInfo?: string;
+      vehicleGpsDeviceId?: string;
       areas?: string[];
       pincodes?: string[];
     }
   ) {
     return request<{ id: number; name: string; phone: string; vehicle_info: string }>(`/api/agents/${id}`, {
       method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateMyLocation(
+    token: string,
+    payload: { lat: number; lng: number; speedKmh?: number | null; heading?: number | null }
+  ) {
+    return request<{ ok: boolean; source: string; updatedAt: string }>('/api/agents/me/location', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify(payload),
     });
   },
@@ -597,6 +654,8 @@ export const api = {
         can_count: number;
         area_name: string;
         pincode: string;
+        dest_lat?: number | null;
+        dest_lng?: number | null;
         preferred_date: string;
         preferred_time: string;
         eta_time: string | null;
@@ -606,6 +665,16 @@ export const api = {
         invoice_number: string | null;
         partner_name: string | null;
         partner_vehicle: string | null;
+        live_location?: {
+          lat: number;
+          lng: number;
+          source: string;
+          speed_kmh: number | null;
+          heading: number | null;
+          updated_at: string;
+          distance_km: number | null;
+          eta_mins: number | null;
+        } | null;
         booked_at: string;
         updated_at: string;
         delivered_at: string | null;
