@@ -775,146 +775,256 @@ export function ChatbotEditorPanel({
             <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div
                 style={{
-                  background: 'rgba(30,41,59,0.9)',
+                  background: 'rgba(30,41,59,0.92)',
                   borderRadius: '4px 14px 14px 14px',
-                  padding: '11px 13px',
+                  padding: '12px 12px 13px',
                   color: '#e2e8f0',
                   fontSize: 12.5,
-                  lineHeight: 1.5,
-                  border: '1px solid rgba(148,163,184,0.12)',
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
+                  lineHeight: 1.45,
+                  border: '1px solid rgba(148,163,184,0.14)',
+                  boxShadow: '0 4px 16px rgba(0,0,0,0.32)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
                 }}
               >
-                {livePreview.split('\n').map((line, i) => (
-                  <div key={i} style={{ minHeight: line.trim() === '' ? 7 : undefined }}>
-                    {renderWhatsAppPreviewLine(line)}
-                  </div>
-                ))}
-              </div>
-
-              {/* Futuristic clickable button preview strip */}
-              {tab === 'menu' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
-                  {cfg.mainMenuOptions
-                    .filter((o) => o.enabled)
-                    .map((opt, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          if (opt.action === 'home' || opt.action === 'commercial') setTab('sizes');
-                          else if (opt.action === 'subscription') setTab('slots');
-                          else if (opt.action === 'support') setTab('prompts');
-                        }}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          padding: '9px 12px',
-                          borderRadius: 12,
-                          border: '1px solid rgba(56,189,248,0.28)',
-                          background: 'linear-gradient(90deg, rgba(14,165,233,0.14), rgba(16,185,129,0.08))',
-                          color: '#7dd3fc',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          transition: 'transform 120ms ease, background 120ms ease',
-                        }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                          <span>{opt.icon || opt.key}</span>
-                          <span style={{ color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {opt.label}
-                          </span>
-                        </span>
-                        <span style={{ fontSize: 11, color: '#38bdf8', flexShrink: 0 }}>→</span>
-                      </button>
-                    ))}
-                </div>
-              )}
-
-              {tab === 'sizes' && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 2 }}>
-                  {cfg.canSizes
-                    .filter((c) => c.enabled)
-                    .map((c, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setTab('slots')}
-                        style={{
-                          padding: '9px 10px',
-                          borderRadius: 12,
-                          border: '1px solid rgba(56,189,248,0.3)',
-                          background: 'rgba(14,165,233,0.12)',
-                          color: '#e2e8f0',
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                        }}
-                      >
-                        <div>{c.name}</div>
-                        <div style={{ color: '#38bdf8', fontSize: 12, fontWeight: 700, marginTop: 2 }}>₹{c.price}</div>
-                      </button>
-                    ))}
-                </div>
-              )}
-
-              {tab === 'slots' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
-                  {cfg.timeSlots
-                    .filter((t) => t.enabled)
-                    .map((t, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setTab('payments')}
-                        style={{
-                          width: '100%',
-                          padding: '8px 11px',
-                          borderRadius: 11,
-                          border: '1px solid rgba(52,211,153,0.28)',
-                          background: 'rgba(16,185,129,0.1)',
-                          color: '#a7f3d0',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                        }}
-                      >
-                        {t.icon} {t.label}
-                      </button>
-                    ))}
-                </div>
-              )}
-
-              {tab === 'payments' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
-                  {cfg.paymentModes
-                    .filter((p) => p.enabled)
-                    .map((p, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 11,
-                          border: '1px solid rgba(167,139,250,0.32)',
-                          background: 'rgba(139,92,246,0.12)',
-                          color: '#ddd6fe',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          textAlign: 'center',
-                        }}
-                      >
-                        {p.label}
+                {tab === 'menu' && (
+                  <>
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: '#f8fafc' }}>
+                        💧 {cfg.brandName || 'SREE SHAKTHI WATERS'}
                       </div>
-                    ))}
-                </div>
-              )}
+                      {cfg.brandTagline && (
+                        <div style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic', marginTop: 1 }}>
+                          {cfg.brandTagline}
+                        </div>
+                      )}
+                      {cfg.mainMenuHeader && (
+                        <div style={{ fontSize: 11.5, color: '#cbd5e1', marginTop: 6 }}>
+                          {cfg.mainMenuHeader}
+                        </div>
+                      )}
+                    </div>
+
+                    {(['order', 'support'] as const).map((sec) => {
+                      const items = cfg.mainMenuOptions.filter(
+                        (o) => o.enabled && (sec === 'order' ? o.section !== 'support' : o.section === 'support')
+                      );
+                      if (items.length === 0) return null;
+                      return (
+                        <div key={sec} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          <div
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              letterSpacing: '0.04em',
+                              textTransform: 'uppercase',
+                              color: sec === 'order' ? '#38bdf8' : '#34d399',
+                              marginTop: 2,
+                            }}
+                          >
+                            {sec === 'order' ? '🛒 Quick Order' : '📍 Orders & Support'}
+                          </div>
+                          {items.map((opt, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                if (opt.action === 'home' || opt.action === 'commercial') setTab('sizes');
+                                else if (opt.action === 'subscription') setTab('slots');
+                                else if (opt.action === 'support') setTab('prompts');
+                              }}
+                              style={{
+                                width: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 8,
+                                padding: '8px 10px',
+                                borderRadius: 11,
+                                border:
+                                  sec === 'order'
+                                    ? '1px solid rgba(56,189,248,0.28)'
+                                    : '1px solid rgba(52,211,153,0.24)',
+                                background:
+                                  sec === 'order'
+                                    ? 'linear-gradient(90deg, rgba(14,165,233,0.16), rgba(14,165,233,0.06))'
+                                    : 'linear-gradient(90deg, rgba(16,185,129,0.14), rgba(16,185,129,0.05))',
+                                color: '#f1f5f9',
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                <span style={{ flexShrink: 0 }}>{opt.icon || opt.key}</span>
+                                <span style={{ minWidth: 0 }}>
+                                  <span style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {opt.label}
+                                  </span>
+                                  {opt.sublabel && (
+                                    <span style={{ display: 'block', fontSize: 10.5, fontWeight: 400, color: '#94a3b8' }}>
+                                      {opt.sublabel}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
+                              <span style={{ fontSize: 12, color: sec === 'order' ? '#38bdf8' : '#34d399', flexShrink: 0 }}>
+                                ›
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+
+                    {cfg.mainMenuFooter && (
+                      <div style={{ borderTop: '1px solid rgba(148,163,184,0.14)', paddingTop: 7, fontSize: 11, color: '#cbd5e1' }}>
+                        {cfg.mainMenuFooter.split('\n').map((line, i) => (
+                          <div key={i}>{renderWhatsAppPreviewLine(line)}</div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {tab === 'sizes' && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>🧴 Choose Your Pack Size</div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('menu')}
+                        style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        ‹ Menu
+                      </button>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+                      {cfg.canSizes
+                        .filter((c) => c.enabled)
+                        .map((c, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setTab('slots')}
+                            style={{
+                              padding: '10px 9px',
+                              borderRadius: 11,
+                              border: '1px solid rgba(56,189,248,0.32)',
+                              background: 'linear-gradient(135deg, rgba(14,165,233,0.16), rgba(16,185,129,0.08))',
+                              color: '#f1f5f9',
+                              fontSize: 11.5,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              textAlign: 'center',
+                            }}
+                          >
+                            <div>{c.name}</div>
+                            <div style={{ color: '#38bdf8', fontSize: 13, fontWeight: 700, marginTop: 3 }}>₹{c.price}</div>
+                          </button>
+                        ))}
+                    </div>
+                  </>
+                )}
+
+                {tab === 'slots' && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>⏰ Choose Delivery Slot</div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('menu')}
+                        style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        ‹ Menu
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {cfg.timeSlots
+                        .filter((t) => t.enabled)
+                        .map((t, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setTab('payments')}
+                            style={{
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '8px 11px',
+                              borderRadius: 11,
+                              border: '1px solid rgba(52,211,153,0.3)',
+                              background: 'rgba(16,185,129,0.12)',
+                              color: '#e2e8f0',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                            }}
+                          >
+                            <span>
+                              {t.icon} {t.label}
+                            </span>
+                            <span style={{ color: '#34d399' }}>›</span>
+                          </button>
+                        ))}
+                    </div>
+                  </>
+                )}
+
+                {tab === 'payments' && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>💳 Choose Payment</div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('menu')}
+                        style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        ‹ Menu
+                      </button>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#cbd5e1', background: 'rgba(15,23,42,0.55)', padding: '7px 10px', borderRadius: 9 }}>
+                      📦 <strong>2 × 20L Can</strong> · Total <strong style={{ color: '#38bdf8' }}>₹90</strong>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {cfg.paymentModes
+                        .filter((p) => p.enabled)
+                        .map((p, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setTab('menu')}
+                            style={{
+                              width: '100%',
+                              padding: '9px 12px',
+                              borderRadius: 11,
+                              border: '1px solid rgba(167,139,250,0.34)',
+                              background: 'rgba(139,92,246,0.15)',
+                              color: '#ede9fe',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              textAlign: 'center',
+                            }}
+                          >
+                            {p.label}
+                          </button>
+                        ))}
+                    </div>
+                  </>
+                )}
+
+                {tab === 'prompts' &&
+                  livePreview.split('\n').map((line, i) => (
+                    <div key={i} style={{ minHeight: line.trim() === '' ? 7 : undefined }}>
+                      {renderWhatsAppPreviewLine(line)}
+                    </div>
+                  ))}
+              </div>
             </div>
           </div>
 
