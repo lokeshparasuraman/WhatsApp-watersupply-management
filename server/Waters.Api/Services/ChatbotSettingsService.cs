@@ -88,19 +88,19 @@ public sealed class ChatbotSettingsService
     public static ChatbotConfig CreateDefaults() => new()
     {
         BrandName = "SREE SHAKTHI WATERS",
-        BrandTagline = "Fresh Packaged Drinking Water · Doorstep Delivery",
+        BrandTagline = "Packaged Drinking Water",
         TrackUrl = string.Empty,
         MainMenuHeader = string.Empty,
-        MainMenuFooter = "👉 *Reply with a number (1–7)*\n_Quick words: *REPEAT* · *TRACK* · *CANCEL* · *MENU*_",
+        MainMenuFooter = "Reply 1-7 to choose. Type MENU anytime.",
         MainMenuOptions = new List<ChatbotMenuOption>
         {
-            new() { Key = "1", Icon = "1️⃣", Label = "Home Order", Sublabel = "20L / 10L / 5L / Cases", Section = "order", Action = "home", Enabled = true },
-            new() { Key = "2", Icon = "2️⃣", Label = "Commercial / Bulk", Sublabel = "Office · Shop · Events", Section = "order", Action = "commercial", Enabled = true },
-            new() { Key = "3", Icon = "3️⃣", Label = "1-Tap Repeat Last Order", Sublabel = "Instant reorder", Section = "order", Action = "repeat", Enabled = true },
-            new() { Key = "4", Icon = "4️⃣", Label = "Auto-Refill Subscription", Sublabel = "Daily · Alternate · Weekly", Section = "order", Action = "subscription", Enabled = true },
-            new() { Key = "5", Icon = "5️⃣", Label = "Track Order & Live GPS", Sublabel = "Partner / Vehicle map", Section = "support", Action = "track", Enabled = true },
-            new() { Key = "6", Icon = "6️⃣", Label = "Cancel an Active Order", Sublabel = "Before dispatch", Section = "support", Action = "cancel", Enabled = true },
-            new() { Key = "7", Icon = "7️⃣", Label = "Support / Help Desk", Sublabel = "Message our team", Section = "support", Action = "support", Enabled = true },
+            new() { Key = "1", Icon = "1.", Label = "Home Order", Sublabel = "", Section = "order", Action = "home", Enabled = true },
+            new() { Key = "2", Icon = "2.", Label = "Commercial / Bulk Order", Sublabel = "", Section = "order", Action = "commercial", Enabled = true },
+            new() { Key = "3", Icon = "3.", Label = "Repeat Last Order", Sublabel = "", Section = "order", Action = "repeat", Enabled = true },
+            new() { Key = "4", Icon = "4.", Label = "Subscription", Sublabel = "", Section = "order", Action = "subscription", Enabled = true },
+            new() { Key = "5", Icon = "5.", Label = "Track Order", Sublabel = "", Section = "support", Action = "track", Enabled = true },
+            new() { Key = "6", Icon = "6.", Label = "Cancel Order", Sublabel = "", Section = "support", Action = "cancel", Enabled = true },
+            new() { Key = "7", Icon = "7.", Label = "Support / Query", Sublabel = "", Section = "support", Action = "support", Enabled = true },
         },
         CanSizes = new List<ChatbotCanSizeOption>
         {
@@ -111,34 +111,34 @@ public sealed class ChatbotSettingsService
         },
         TimeSlots = new List<ChatbotTimeSlotOption>
         {
-            new() { Key = "1", Icon = "🌅", Label = "07:00 AM - 09:00 AM", Enabled = true },
-            new() { Key = "2", Icon = "☀️", Label = "09:00 AM - 11:00 AM", Enabled = true },
-            new() { Key = "3", Icon = "🌤️", Label = "11:00 AM - 01:00 PM", Enabled = true },
-            new() { Key = "4", Icon = "🕑", Label = "02:00 PM - 04:00 PM", Enabled = true },
-            new() { Key = "5", Icon = "🌆", Label = "04:00 PM - 06:00 PM", Enabled = true },
+            new() { Key = "1", Icon = "", Label = "07:00 AM - 09:00 AM", Enabled = true },
+            new() { Key = "2", Icon = "", Label = "09:00 AM - 11:00 AM", Enabled = true },
+            new() { Key = "3", Icon = "", Label = "11:00 AM - 01:00 PM", Enabled = true },
+            new() { Key = "4", Icon = "", Label = "02:00 PM - 04:00 PM", Enabled = true },
+            new() { Key = "5", Icon = "", Label = "04:00 PM - 06:00 PM", Enabled = true },
         },
         PaymentModes = new List<ChatbotPaymentOption>
         {
-            new() { Key = "1", Value = "upi", Label = "UPI Payment Link", Enabled = true },
+            new() { Key = "1", Value = "upi", Label = "UPI", Enabled = true },
             new() { Key = "2", Value = "cod", Label = "Cash on Delivery (COD)", Enabled = true },
             new() { Key = "3", Value = "wallet", Label = "Prepaid Wallet", Enabled = true },
         },
         Prompts = new ChatbotPromptsConfig
         {
-            AskNameHome = "🏠 *Home Water Order*\n━━━━━━━━━━━━━━━━━━\nStep 1/6 · *Your Name*\n\nPlease enter your full name:\n_Reply *MENU* anytime to restart_",
-            AskNameCommercial = "🏢 *Commercial / Bulk Order*\n━━━━━━━━━━━━━━━━━━\nStep 1/8 · *Contact / Manager Name*\n\nPlease enter the contact person's name:\n_Reply *MENU* anytime to restart_",
-            AskPhone = "👋 Thanks, *{name}*!\n━━━━━━━━━━━━━━━━━━\nStep 2/6 · *Delivery Phone Number*\n\nEnter your 10-digit mobile number for delivery updates\n👉 _Or reply *SAME* to use {from}_",
-            AskAddressHome = "📍 *Home Delivery Address*\n━━━━━━━━━━━━━━━━━━\nType your House / Flat No. & Street, *or share your WhatsApp Location pin* 📌",
-            AskAddressCommercial = "📍 *Commercial Delivery Address*\n━━━━━━━━━━━━━━━━━━\nType your Office / Business address, *or share your WhatsApp Location pin* 📌",
-            AskArea = "Enter your *Area / Locality Name* (e.g. Indiranagar, Koramangala, Palacode):",
-            AskPincode = "Enter your *6-digit Pincode* (e.g. 560038):",
-            AskLandmark = "Enter a nearby *Landmark* (e.g. Near Metro Station, Opposite Park):",
-            AskDate = "📅 *Preferred Delivery Date*\n━━━━━━━━━━━━━━━━━━\nReply *today* ({today}), *tomorrow* ({tomorrow}), or *YYYY-MM-DD*:",
-            AskQuery = "💬 *Customer Support & Alerts*\n━━━━━━━━━━━━━━━━━━\nType your question, feedback, or issue below _(include Order ID if applicable, e.g. AQ-100001)_.\n\nOur team will be alerted immediately and reply right here!",
-            AskSubFreq = "🔁 *Auto-Refill Subscription*\n━━━━━━━━━━━━━━━━━━\nChoose your delivery frequency:\n\n1️⃣  Daily\n2️⃣  Alternate Days\n3️⃣  Weekly\n\n👉 _Reply *1*, *2*, or *3*_",
-            QueryReceived = "✅ *Alert Received!*\n\nYour message has been sent to our support team. We will reply right here shortly.\n\n_Reply *MENU* anytime._",
-            OrderConfirmedFooter = "_Reply *3* to track · *REPEAT* next time · *MENU* for options_",
-            DeliveredFooter = "_Reply *REPEAT* to reorder in 1 tap · *MENU* for options_",
+            AskNameHome = "Home Order\n\nEnter your name:",
+            AskNameCommercial = "Commercial Order\n\nEnter contact name:",
+            AskPhone = "Thanks, {name}.\n\nEnter 10-digit mobile number (or reply SAME to use {from}):",
+            AskAddressHome = "Enter delivery address (or share your WhatsApp location pin):",
+            AskAddressCommercial = "Enter business delivery address (or share your WhatsApp location pin):",
+            AskArea = "Enter area / locality:",
+            AskPincode = "Enter 6-digit pincode:",
+            AskLandmark = "Enter nearby landmark:",
+            AskDate = "Delivery date:\nReply today ({today}), tomorrow ({tomorrow}), or YYYY-MM-DD:",
+            AskQuery = "Support\n\nType your question or issue (include Order ID if you have one):",
+            AskSubFreq = "Subscription\n\nChoose frequency:\n1. Daily\n2. Alternate Days\n3. Weekly",
+            QueryReceived = "Thank you. Your query has been sent to our team. We will reply shortly.\n\nReply MENU for options.",
+            OrderConfirmedFooter = "Reply 5 to track or MENU for options.",
+            DeliveredFooter = "Reply 3 to reorder or MENU for options.",
         },
     };
 
@@ -258,42 +258,24 @@ public sealed class ChatbotSettingsService
 
     public static string BuildMainMenu(ChatbotConfig cfg)
     {
-        var orderOpts = cfg.MainMenuOptions.Where(o => o.Enabled && o.Section != "support");
-        var supportOpts = cfg.MainMenuOptions.Where(o => o.Enabled && o.Section == "support");
-
-        var lines = new List<string>
-        {
-            $"💧 *{cfg.BrandName}*"
-        };
+        var enabled = cfg.MainMenuOptions.Where(o => o.Enabled).ToList();
+        var lines = new List<string> { cfg.BrandName };
         if (!string.IsNullOrWhiteSpace(cfg.BrandTagline))
-            lines.Add($"_{cfg.BrandTagline}_");
-        lines.Add("━━━━━━━━━━━━━━━━━━");
+            lines.Add(cfg.BrandTagline);
         if (!string.IsNullOrWhiteSpace(cfg.MainMenuHeader))
         {
+            lines.Add(string.Empty);
             lines.Add(cfg.MainMenuHeader);
-            lines.Add(string.Empty);
         }
-
-        var orderLines = orderOpts.Select(FormatMenuLine).ToList();
-        if (orderLines.Count > 0)
-        {
-            lines.Add(string.Empty);
-            lines.Add("🛒 *Quick Order*");
-            lines.AddRange(orderLines);
-        }
-
-        var supportLines = supportOpts.Select(FormatMenuLine).ToList();
-        if (supportLines.Count > 0)
-        {
-            lines.Add(string.Empty);
-            lines.Add("📍 *Orders & Support*");
-            lines.AddRange(supportLines);
-        }
-
         lines.Add(string.Empty);
-        lines.Add("━━━━━━━━━━━━━━━━━━");
+        foreach (var opt in enabled)
+            lines.Add(FormatMenuLine(opt));
+
         if (!string.IsNullOrWhiteSpace(cfg.MainMenuFooter))
+        {
+            lines.Add(string.Empty);
             lines.Add(cfg.MainMenuFooter);
+        }
 
         return string.Join("\n", lines);
     }
@@ -301,30 +283,24 @@ public sealed class ChatbotSettingsService
     public static string BuildCanSizeMenu(ChatbotConfig cfg)
     {
         var enabled = cfg.CanSizes.Where(c => c.Enabled).ToList();
-        var lines = new List<string>
-        {
-            "🧴 *Choose Your Pack Size*",
-            "━━━━━━━━━━━━━━━━━━",
-        };
-        foreach (var c in enabled)
-            lines.Add($"{c.Key}.  {c.Name} — *₹{c.Price}*");
+        var lines = new List<string> { "Choose pack size:" };
         lines.Add(string.Empty);
-        lines.Add($"👉 _Reply {string.Join(", ", enabled.Select(c => $"*{c.Key}*"))}_");
+        foreach (var c in enabled)
+            lines.Add($"{c.Key}. {c.Name} - Rs.{c.Price}");
+        lines.Add(string.Empty);
+        lines.Add($"Reply {string.Join(", ", enabled.Select(c => c.Key))}");
         return string.Join("\n", lines);
     }
 
     public static string BuildTimeSlotMenu(ChatbotConfig cfg)
     {
         var enabled = cfg.TimeSlots.Where(t => t.Enabled).ToList();
-        var lines = new List<string>
-        {
-            "⏰ *Choose Delivery Slot*",
-            "━━━━━━━━━━━━━━━━━━",
-        };
-        foreach (var t in enabled)
-            lines.Add($"{t.Key}.  {t.Icon} {t.Label}");
+        var lines = new List<string> { "Choose delivery time:" };
         lines.Add(string.Empty);
-        lines.Add($"👉 _Reply *{enabled.FirstOrDefault()?.Key ?? "1"}* to *{enabled.LastOrDefault()?.Key ?? "5"}*_");
+        foreach (var t in enabled)
+            lines.Add($"{t.Key}. {t.Label}");
+        lines.Add(string.Empty);
+        lines.Add($"Reply {enabled.FirstOrDefault()?.Key ?? "1"} to {enabled.LastOrDefault()?.Key ?? "5"}");
         return string.Join("\n", lines);
     }
 
@@ -333,17 +309,14 @@ public sealed class ChatbotSettingsService
         var enabled = cfg.PaymentModes.Where(p => p.Enabled).ToList();
         var lines = new List<string>
         {
-            "💳 *Confirm & Choose Payment*",
-            "━━━━━━━━━━━━━━━━━━",
-            $"📦 *{canCount} × {canSize}*",
-            $"📅 {prefDate} · {prefTime}",
-            $"💰 *Total: ₹{total}*",
+            $"Order: {canCount} x {canSize}",
+            $"Slot: {prefDate}, {prefTime}",
+            $"Total: Rs.{total}",
             string.Empty,
+            "Choose payment:",
         };
         foreach (var p in enabled)
-            lines.Add($"{p.Key}.  {p.Label}");
-        lines.Add(string.Empty);
-        lines.Add($"👉 _Reply {string.Join(", ", enabled.Select(p => $"*{p.Key}*"))} to place your order_");
+            lines.Add($"{p.Key}. {p.Label}");
         return string.Join("\n", lines);
     }
 
@@ -357,9 +330,8 @@ public sealed class ChatbotSettingsService
 
     private static string FormatMenuLine(ChatbotMenuOption o)
     {
-        var icon = string.IsNullOrWhiteSpace(o.Icon) ? o.Key : o.Icon.Trim();
-        var sub = string.IsNullOrWhiteSpace(o.Sublabel) ? string.Empty : $" _({o.Sublabel.Trim()})_";
-        return $"{icon}  {o.Label}{sub}";
+        var sub = string.IsNullOrWhiteSpace(o.Sublabel) ? string.Empty : $" ({o.Sublabel.Trim()})";
+        return $"{o.Key}. {o.Label}{sub}";
     }
 
     private static string NonEmpty(string? value, string fallback) =>

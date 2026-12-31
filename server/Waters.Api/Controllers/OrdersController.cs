@@ -600,17 +600,15 @@ public sealed class OrdersController : ControllerBase
         await _realtime.NotifyOrderChangedAsync("status_updated", id, order.OrderCode, OrderStatuses.Delivered, order.AssignedAgentId);
 
         var cansHeldLine = cust is not null
-            ? $"\n📋 *Cans Currently Held:* {cust.CansHeld}"
+            ? $"\nCans Currently Held: {cust.CansHeld}"
             : string.Empty;
         var waBody =
-            $"♻️ *EMPTY CANS UPDATED — {order.OrderCode}*\n" +
-            $"━━━━━━━━━━━━━━━━━━\n" +
-            $"Hi *{order.CustomerName}*! Your returned empty can count has been updated:\n\n" +
-            $"🧴 *Item:* {order.CanSize}\n" +
-            $"✅ *Empty Cans Returned:* {nextReturned}" +
+            $"Empty Cans Updated - {order.OrderCode}\n" +
+            $"Hi {order.CustomerName}, your returned empty can count is updated:\n" +
+            $"Item: {order.CanSize}\n" +
+            $"Empty Cans Returned: {nextReturned}" +
             cansHeldLine +
-            "\n\nThank you for returning your cans! 💧\n" +
-            "_Reply *3* to view account summary · *REPEAT* to reorder_";
+            "\nThank you. Reply MENU for options.";
 
         _background.Enqueue(_ => _whatsApp.SendWhatsAppMessageAsync(new SendWhatsAppOptions
         {
